@@ -53,8 +53,8 @@ if [[ -z "$SDK_PATH" ]]; then
   fi
 fi
 
-VERSION="1.2.3"
-BUILD_NUM="6"
+VERSION="1.0.0"
+BUILD_NUM="1"
 BUNDLE_ID="dev.applestorebox.app"
 CLI_DIR="$HOME/.local/bin"
 

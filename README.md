@@ -69,7 +69,7 @@
 
 ## 直接下载使用（推荐）
 
-1. 前往 [Releases 页面](https://github.com/cazi-cc/AppleStoreBox/releases) 下载最新 `AppleStoreBox-v1.2.3-macos-arm64.zip`（支持 Apple Silicon，macOS 15.0 及以上）。
+1. 前往 [Releases 页面](https://github.com/cazi-cc/AppleStoreBox/releases) 下载最新 `AppleStoreBox-v1.0.0-macos-arm64.zip`（支持 Apple Silicon，macOS 15.0 及以上）。
 2. 解压后将 `AppleStoreBox.app` 拖入 `/Applications/`。
 3. **首次打开提示**：由于开源版本暂未使用付费 Apple Developer 证书公证，从浏览器下载后 macOS Gatekeeper 可能会拦截提示“已损坏”或“无法验证开发者”。在终端运行下面一行命令解除下载隔离属性后即可正常双击打开：
    ```bash
@@ -193,7 +193,7 @@ Traditional macOS App Store account switchers automate signing out and signing b
 
 ## Download & Run (Recommended)
 
-1. Download the latest `AppleStoreBox-v1.2.3-macos-arm64.zip` from [Releases](https://github.com/cazi-cc/AppleStoreBox/releases) (Apple Silicon, macOS 15.0+).
+1. Download the latest `AppleStoreBox-v1.0.0-macos-arm64.zip` from [Releases](https://github.com/cazi-cc/AppleStoreBox/releases) (Apple Silicon, macOS 15.0+).
 2. Unzip and drag `AppleStoreBox.app` into `/Applications/`.
 3. **First launch note**: Because this open-source release is ad-hoc signed without a paid Apple Developer notarization certificate, clear the browser quarantine flag once before opening:
    ```bash
