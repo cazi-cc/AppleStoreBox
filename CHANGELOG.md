@@ -4,6 +4,11 @@
 
 [简体中文](#zh-cn) | [English](#english)
 
+## v1.2.1 (2026-11-30)
+
+### 界面细节优化
+- **突出主窗口「添加副号」入口**：右上角工具栏的「添加副号」按钮升级为带图标与文字的蓝色高亮实心主按钮，同时在主页账号列表下方对称放置同款蓝色「添加副号」按钮，添加新副号一目了然。
+
 ## v1.2.0 (2026-11-30)
 
 ### 全新官方图标套件、零密码新建、超清回环画质与全链路语言自适应
@@ -56,6 +61,11 @@
 # Changelog
 
 [简体中文](#zh-cn) | [English](#english)
+
+## v1.2.1 (2026-11-30)
+
+### UI Polish
+- **Prominent Add Account Actions**: Upgraded the top-right toolbar **Add Account** control to a vibrant blue prominent button with both icon and label, and added a matching blue **Add Account** button directly below the account list on the main window.
 
 ## v1.2.0 (2026-11-30)
 

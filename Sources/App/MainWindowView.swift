@@ -64,7 +64,29 @@ struct MainWindowView: View {
                     }
                 }
 
-                if !hasSandbox {
+                if hasSandbox {
+                    HStack {
+                        Spacer()
+                        Button {
+                            ui.showAddSheet = true
+                        } label: {
+                            HStack(spacing: 7) {
+                                TemplateIcon(name: "AddAccountTemplate", fallbackSymbol: "plus", size: 15)
+                                Text(L10n.t("添加副号", "Add Account"))
+                                    .fontWeight(.medium)
+                            }
+                            .padding(.horizontal, 14)
+                            .padding(.vertical, 2)
+                        }
+                        .buttonStyle(.borderedProminent)
+                        .tint(.blue)
+                        .controlSize(.large)
+                        .disabled(!controller.health.runtimeInstalled || controller.isBusyAdminAction)
+                        .help(L10n.t("添加一个新的 App Store 副号", "Add another App Store account"))
+                        Spacer()
+                    }
+                    .padding(.top, 6)
+                } else {
                     AddFirstAccountCard(
                         isReady: controller.health.runtimeInstalled,
                         isBusy: controller.isBusyAdminAction
@@ -177,12 +199,15 @@ struct MainWindowView: View {
             Button {
                 ui.showAddSheet = true
             } label: {
-                Label {
+                HStack(spacing: 5) {
+                    TemplateIcon(name: "AddAccountTemplate", fallbackSymbol: "plus", size: 14)
                     Text(L10n.t("添加副号", "Add Account"))
-                } icon: {
-                    TemplateIcon(name: "AddAccountTemplate", fallbackSymbol: "plus", size: 16)
+                        .fontWeight(.medium)
                 }
+                .padding(.horizontal, 4)
             }
+            .buttonStyle(.borderedProminent)
+            .tint(.blue)
             .help(L10n.t("添加一个新的 App Store 副号", "Add another App Store account"))
             .disabled(controller.isBusyAdminAction)
         }
@@ -470,10 +495,19 @@ private struct AddFirstAccountCard: View {
             }
             .padding(.top, 2)
 
-            Button(L10n.t("添加副号…", "Add Account…"), action: onAdd)
-                .buttonStyle(.borderedProminent)
-                .controlSize(.large)
-                .disabled(!isReady || isBusy)
+            Button(action: onAdd) {
+                HStack(spacing: 7) {
+                    TemplateIcon(name: "AddAccountTemplate", fallbackSymbol: "plus", size: 15)
+                    Text(L10n.t("添加副号", "Add Account"))
+                        .fontWeight(.medium)
+                }
+                .padding(.horizontal, 14)
+                .padding(.vertical, 2)
+            }
+            .buttonStyle(.borderedProminent)
+            .tint(.blue)
+            .controlSize(.large)
+            .disabled(!isReady || isBusy)
 
             if !isReady {
                 Text(L10n.t("请先完成上方的一次性初始化", "Finish the setup above first"))
