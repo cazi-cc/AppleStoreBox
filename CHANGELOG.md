@@ -4,6 +4,14 @@
 
 [简体中文](#zh-cn) | [English](#english)
 
+## v1.2.3 (2026-11-30)
+
+### 关键修复（解决多副号场景下 `/dev/console` 属主漂移问题）
+- **修复已有副号运行过后再添加第 2 个副号时报错「一次性密码通道权限校验未通过」**：
+  - 根因：当已存在的副号（如 `applestorebox_us`，UID `502`）拉起过虚拟桌面会话后，macOS `loginwindow` 会把 `/dev/console` 的属主改为该副号 UID，导致特权脚本误将副号当成主力用户；
+  - 修复：由前端与 CLI 显式传入 `--caller-user`，并在 `applestorebox-admin.sh` 中用 `primary_host_user()` 严格排除所有 `applestorebox_*` 沙盒用户（回退至真实非沙盒 `Finder` 桌面属主与管理员用户），同时加固 `com.apple.access_screensharing` 保护规则，杜绝新增副号时误移出已有副号；
+  - 精简错误弹窗文本，自动剥离冗余的 `admin-run.applescript:...: execution error:` 技术前缀。
+
 ## v1.2.2 (2026-11-30)
 
 ### 关键修复（新增副号 100% 稳定零密码写入钥匙串）
@@ -69,6 +77,14 @@
 # Changelog
 
 [简体中文](#zh-cn) | [English](#english)
+
+## v1.2.3 (2026-11-30)
+
+### Critical Fix (`/dev/console` Ownership Drift After Virtual Sessions)
+- **Fixed adding a second sandbox account failing with ephemeral password file ownership mismatch after an earlier sandbox session ran**:
+  - Root cause: once an existing sandbox user (e.g. `applestorebox_us`, UID `502`) opens a virtual Screen Sharing session, macOS `loginwindow` reassigns `/dev/console` ownership to that sandbox UID, misleading `applestorebox-admin.sh` about the real primary desktop user.
+  - Fix: pass `--caller-user` explicitly from the app and CLI, resolve `primary_host_user()` strictly excluding all `applestorebox_*` users (falling back to the non-sandbox `Finder` session owner / primary admin), and guard `com.apple.access_screensharing` so existing sandbox users are never removed when adding new ones.
+  - Strip noisy AppleScript byte-offset prefixes from admin error alerts for cleaner user feedback.
 
 ## v1.2.2 (2026-11-30)
 

@@ -523,6 +523,7 @@ final class AppleStoreBoxController: ObservableObject {
 
         let port = AppleStoreBoxConfigStore.nextAvailablePort(in: config.profiles)
         let lang = L10n.languageCode
+        let callerUser = NSUserName()
         let serverKey = "127.0.0.1:\(port)"
         let keychainLabel = "AppleStoreBox (\(displayName))"
         isBusyAdminAction = true
@@ -551,7 +552,7 @@ final class AppleStoreBoxController: ObservableObject {
                     result = try SandboxCredentialHelper.withEphemeralPasswordFile(generatedPassword) { pwURL in
                         Self.runAdminHelper(
                             prompt: prompt,
-                            args: ["add-user", username, displayName, "--password-file", pwURL.path, lang],
+                            args: ["add-user", username, displayName, "--caller-user", callerUser, "--password-file", pwURL.path, lang],
                             preferBundled: false
                         )
                     }
@@ -564,7 +565,7 @@ final class AppleStoreBoxController: ObservableObject {
             } else {
                 result = Self.runAdminHelper(
                     prompt: prompt,
-                    args: ["add-user", username, displayName, lang],
+                    args: ["add-user", username, displayName, "--caller-user", callerUser, lang],
                     preferBundled: false
                 )
             }
@@ -782,7 +783,7 @@ final class AppleStoreBoxController: ObservableObject {
             if proc.terminationStatus == 0 {
                 return .success(outText)
             }
-            let detail = errText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+            var detail = errText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
                 ? outText.trimmingCharacters(in: .whitespacesAndNewlines)
                 : errText.trimmingCharacters(in: .whitespacesAndNewlines)
             if proc.terminationStatus == 125
@@ -792,6 +793,12 @@ final class AppleStoreBoxController: ObservableObject {
                 || detail.contains("用户已取消")
                 || detail.contains("使用者已取消") {
                 return .failure(.cancelled)
+            }
+            // Strip noisy AppleScript file-offset wrapper (`.../admin-run.applescript:917:999: execution error: ... (1)`)
+            if let range = detail.range(of: "execution error: ") {
+                detail = String(detail[range.upperBound...])
+                    .replacingOccurrences(of: #"\s*\(\d+\)\s*$"#, with: "", options: .regularExpression)
+                    .trimmingCharacters(in: .whitespacesAndNewlines)
             }
             return .failure(.failed(Int(proc.terminationStatus), detail))
         } catch {

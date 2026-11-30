@@ -405,6 +405,7 @@ struct AppleStoreBoxCLIMain {
                 "AppleStoreBox: Create hidden sandbox user \(username) (\(displayName)) and configure loopback Keychain"
             )
 
+            let callerUser = NSUserName()
             let code: Int32
             let output: String
             if storedInKeychain {
@@ -412,7 +413,7 @@ struct AppleStoreBoxCLIMain {
                     (code, output) = try SandboxCredentialHelper.withEphemeralPasswordFile(generatedPassword) { pwURL in
                         runAdmin(
                             prompt: prompt,
-                            args: ["add-user", username, displayName, "--password-file", pwURL.path, L10n.languageCode]
+                            args: ["add-user", username, displayName, "--caller-user", callerUser, "--password-file", pwURL.path, L10n.languageCode]
                         )
                     }
                 } catch {
@@ -425,7 +426,7 @@ struct AppleStoreBoxCLIMain {
             } else {
                 (code, output) = runAdmin(
                     prompt: prompt,
-                    args: ["add-user", username, displayName, L10n.languageCode]
+                    args: ["add-user", username, displayName, "--caller-user", callerUser, L10n.languageCode]
                 )
             }
             if code != 0 {

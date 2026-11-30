@@ -17,12 +17,56 @@ PF_DAEMON_PLIST="/Library/LaunchDaemons/dev.applestorebox.pf.plist"
 AGENT_LABEL="dev.applestorebox.agent"
 ACTIVE_LANG=""
 
-console_user() {
-  stat -f '%Su' /dev/console 2>/dev/null || true
+CALLER_USER_HINT=""
+
+is_valid_host_user() {
+  local u="${1:-}"
+  [[ -n "$u" && "$u" != "root" && "$u" != "loginwindow" && "$u" != _* && "$u" != applestorebox_* ]] \
+    && id "$u" >/dev/null 2>&1
 }
 
-console_uid() {
-  stat -f '%u' /dev/console 2>/dev/null || true
+primary_host_user() {
+  if is_valid_host_user "$CALLER_USER_HINT"; then
+    printf '%s' "$CALLER_USER_HINT"
+    return
+  fi
+
+  local dev_user
+  dev_user="$(stat -f '%Su' /dev/console 2>/dev/null || true)"
+  if is_valid_host_user "$dev_user"; then
+    printf '%s' "$dev_user"
+    return
+  fi
+
+  # When a virtual Screen Sharing session (`applestorebox_*`) was recently active,
+  # macOS loginwindow reassigns /dev/console to that sandbox user. Fall back to the
+  # active non-sandbox desktop Finder owner, then to the primary admin user.
+  local finder_user
+  finder_user="$(ps -axo user=,comm= 2>/dev/null | awk '$2 ~ /Finder\.app\/Contents\/MacOS\/Finder$/ && $1 !~ /^applestorebox_/ && $1 != "root" && $1 !~ /^_/ {print $1; exit}' || true)"
+  if is_valid_host_user "$finder_user"; then
+    printf '%s' "$finder_user"
+    return
+  fi
+
+  local admin_members member uid
+  admin_members="$(dscl . -read /Groups/admin GroupMembership 2>/dev/null | sed 's/^GroupMembership: *//' || true)"
+  for member in $admin_members; do
+    if is_valid_host_user "$member"; then
+      uid="$(id -u "$member" 2>/dev/null || echo 0)"
+      if [[ "$uid" -ge 500 ]]; then
+        printf '%s' "$member"
+        return
+      fi
+    fi
+  done
+}
+
+primary_host_uid() {
+  local u
+  u="$(primary_host_user)"
+  if [[ -n "$u" ]]; then
+    id -u "$u" 2>/dev/null || true
+  fi
 }
 
 user_home_dir() {
@@ -46,9 +90,9 @@ resolve_lang() {
     printf 'en'
     return
   fi
-  # Read the console user's real GlobalPreferences directly as root (no sudo needed)
+  # Read the primary host user's real GlobalPreferences directly as root (no sudo needed)
   local host_user home plist detected
-  host_user="$(console_user)"
+  host_user="$(primary_host_user)"
   detected=""
   if [[ -n "$host_user" && "$host_user" != "root" ]]; then
     home="$(user_home_dir "$host_user")"
@@ -295,6 +339,7 @@ case "$cmd" in
 
     for u in $(dscl . -list /Users | grep '^applestorebox_' || true); do
       install_agent_for_user "$u"
+      /usr/sbin/dseditgroup -o edit -a "$u" -t user com.apple.access_screensharing >/dev/null 2>&1 || true
     done
 
     t_msg "AppleStoreBox 安全隔离环境部署完成。" "AppleStoreBox infrastructure installed cleanly."
@@ -314,6 +359,10 @@ case "$cmd" in
           password_file="${2:?missing --password-file value}"
           shift 2
           ;;
+        --caller-user)
+          CALLER_USER_HINT="${2:?missing --caller-user value}"
+          shift 2
+          ;;
         zh|en|zh-*|en-*)
           lang_arg="$1"
           shift
@@ -328,11 +377,11 @@ case "$cmd" in
     ACTIVE_LANG="$(resolve_lang "$lang_arg")"
     validate_sandbox_username "$username"
 
-    host_uid="$(console_uid)"
-    host_user="$(console_user)"
-    if [[ -z "$host_uid" || "$host_uid" == "0" || -z "$host_user" || "$host_user" == "root" ]]; then
+    host_user="$(primary_host_user)"
+    host_uid="$(primary_host_uid)"
+    if [[ -z "$host_uid" || "$host_uid" == "0" || -z "$host_user" || "$host_user" == "root" || "$host_user" == applestorebox_* ]]; then
       wipe_file "$password_file"
-      t_msg "未检测到活跃的桌面登录用户，无法完成本机凭据配置。" "No active GUI console user detected to configure local credentials." >&2
+      t_msg "未检测到活跃的主力桌面用户，无法完成本机凭据配置。" "No active primary desktop user detected to configure local credentials." >&2
       printf '\n' >&2
       exit 1
     fi
@@ -412,8 +461,8 @@ case "$cmd" in
     ensure_screensharing_acl_group
     save_prior_screensharing_acl_once
     /usr/sbin/dseditgroup -o edit -a "$username" -t user com.apple.access_screensharing
-    # Exclude the primary console user from Screen Sharing ACL so only isolated sandbox users may log in
-    if [[ -n "$host_user" && "$host_user" != "$username" && "$host_user" != "root" ]]; then
+    # Exclude ONLY the primary non-sandbox host user from Screen Sharing ACL (never another applestorebox_* user)
+    if [[ -n "$host_user" && "$host_user" != "$username" && "$host_user" != "root" && "$host_user" != applestorebox_* ]]; then
       /usr/sbin/dseditgroup -o edit -d "$host_user" -t user com.apple.access_screensharing >/dev/null 2>&1 || true
     fi
 
@@ -455,7 +504,7 @@ case "$cmd" in
 
   uninstall-all)
     ACTIVE_LANG="$(resolve_lang "${1:-}")"
-    host_user="$(console_user)"
+    host_user="$(primary_host_user)"
 
     /bin/launchctl bootout system/com.apple.screensharing 2>/dev/null || true
     /bin/launchctl disable system/com.apple.screensharing 2>/dev/null || true
