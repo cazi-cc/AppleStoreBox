@@ -124,6 +124,42 @@ final class AppleStoreBoxController: ObservableObject {
         }
     }
 
+    func installCLISymlink(silent: Bool = false) {
+        let execURL = Bundle.main.bundleURL.appendingPathComponent("Contents/Helpers/applestorebox")
+        guard FileManager.default.isExecutableFile(atPath: execURL.path) else {
+            if !silent {
+                alertError = L10n.t(
+                    "未在应用包内找到内置 CLI 可执行文件。",
+                    "Embedded CLI executable not found inside AppleStoreBox.app."
+                )
+            }
+            return
+        }
+        let cliLink = AppleStoreBoxPaths.cliInstallPath
+        let cliDir = cliLink.deletingLastPathComponent()
+        do {
+            try FileManager.default.createDirectory(at: cliDir, withIntermediateDirectories: true)
+            if FileManager.default.fileExists(atPath: cliLink.path) || (try? FileManager.default.attributesOfItem(atPath: cliLink.path)) != nil {
+                try? FileManager.default.removeItem(at: cliLink)
+            }
+            try FileManager.default.createSymbolicLink(at: cliLink, withDestinationURL: execURL)
+            refreshHealth()
+            if !silent {
+                statusBanner = L10n.t(
+                    "已安装命令行入口：\(cliLink.path)",
+                    "Installed CLI symlink at \(cliLink.path)"
+                )
+            }
+        } catch {
+            if !silent {
+                alertError = L10n.t(
+                    "安装 CLI 软链失败：\(error.localizedDescription)",
+                    "Failed to install CLI symlink: \(error.localizedDescription)"
+                )
+            }
+        }
+    }
+
     func installOrRepairInfra() {
         guard let infraDir = AppleStoreBoxPaths.bundledInfraDir() else {
             alertError = L10n.t(
@@ -152,6 +188,7 @@ final class AppleStoreBoxController: ObservableObject {
                 self.isBusyAdminAction = false
                 switch result {
                 case .success:
+                    self.installCLISymlink(silent: true)
                     if self.config.settings.autoSyncHostPreferences {
                         self.syncHostPreferences(silent: true)
                     }

@@ -130,6 +130,13 @@ struct SettingsView: View {
                     : L10n.t("未安装", "Not Installed")
             )
             HStack {
+                Button(L10n.t("安装 / 修复 CLI 命令软链", "Install / Repair CLI Symlink")) {
+                    controller.installCLISymlink(silent: false)
+                }
+                .controlSize(.small)
+                Spacer()
+            }
+            HStack {
                 Text("applestorebox list  |  applestorebox subs <alias>  |  applestorebox open <alias>  |  applestorebox sync")
                     .font(.system(.caption, design: .monospaced))
                     .textSelection(.enabled)
