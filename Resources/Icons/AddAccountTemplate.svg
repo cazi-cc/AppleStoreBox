@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" role="img" aria-labelledby="title">
+  <title id="title">AppleStoreBox · 添加副号</title>
+  <g fill="none" stroke="#000" stroke-width="2.05" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M6.85 8.45v-2.2a3.2 3.2 0 0 1 6.4 0v2.2"/>
+    <path d="m16.7 11.3-.17-1.48a1.55 1.55 0 0 0-1.54-1.37H5.11a1.55 1.55 0 0 0-1.54 1.37l-1.05 8.85a1.55 1.55 0 0 0 1.54 1.73h7.02"/>
+  </g>
+  <path fill="#000" fill-rule="evenodd" d="M22.8 17.65a4.7 4.7 0 1 1-9.4 0 4.7 4.7 0 1 1 9.4 0Z M17.4 15.05h1.4v1.9h1.9v1.4h-1.9v1.9h-1.4v-1.9h-1.9v-1.4h1.9z"/>
+</svg>

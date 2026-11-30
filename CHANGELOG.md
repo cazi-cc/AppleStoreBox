@@ -4,6 +4,27 @@
 
 [简体中文](#zh-cn) | [English](#english)
 
+## v1.2.0 (2026-11-30)
+
+### 全新官方图标套件、零密码新建、超清回环画质与全链路语言自适应
+- **全新定制 macOS 图标套件**：
+  - 全面启用定制 `AppIcon.svg` 应用图标及 5 枚配套单色模板图标（菜单栏待机/活跃态、打开商店、订阅管理、添加副号），自动适配 macOS 浅色/深色主题与原生强调色，编译阶段使用内置 `WebKit` 渲染零外部依赖。
+- **新建副号免设密、首次启动免输密**：
+  - 新增独立签名助手 `store-vnc-keychain`，创建隐藏副号时在内存中自动生成 28 位高强度随机本机窗口密码，写入 `OpenDirectory` 并直接以精确格式（`srvr="127.0.0.1:<端口>"`、`ptcl="vnc "`）存入本机登录钥匙串且预授权给系统「屏幕共享」；
+  - 新建与首次连接均不再弹出本机窗口密码框，密码绝不进入命令行参数、文件或日志；删除副号与彻底卸载时同步清理对应钥匙串项。
+- **本机回环超清画质升级（无压缩最高画质 / 高性能 Retina）**：
+  - 设置窗「显示与同步」新增三档「虚拟窗口画质」切换（命令行支持 `applestorebox quality <fullQuality|highPerformance|adaptive>`）；
+  - 默认启用无压缩 **最高画质**（`?quality=full&numVirtualDisplays=0` 并同步将系统屏幕共享偏好设为 `controlObserveQuality = 5`），告别默认自适应压缩导致的模糊，且稳定支持多副号并发窗口；同时提供 **高性能 Retina**（`?quality=high&numVirtualDisplays=1`，Apple Silicon 60fps 4:4:4 与动态分辨率）按需切换；
+  - `pf` 仅回环隔离锚点同步扩展覆盖 `5900:5902`（TCP/UDP，IPv4/IPv6），兼顾高性能媒体流与严格本机隔离。
+- **真·点一下直达（「以本人身份登录」原生秒过）**：
+  - 将 `SelfLoginSheetConfirmer` 由缓慢的 `NSAppleScript + System Events` 重构为 **50ms 纯原生 Swift `AXUIElement`**，不再额外申请「自动化 → System Events」权限，且全语言通用精准匹配当前 `applestorebox_*` 副号单选框并自动点击默认「连接」按钮；
+  - 默认开启自动确认，并在主窗口顶部提供可一键跳转系统辅助功能设置页的引导条，授权返回后自动消失。
+- **全面语言自适应审计与修复**：
+  - 修复 `applestorebox-admin.sh` 在 root 环境下读取语言错误导致回退密码弹窗始终显示英文的问题，改为由调用端显式透传语言并用 `sudo -H -u` 读取真实当前用户环境；
+  - 规范 `Info.plist` 为标准 BCP-47 `CFBundleLocalizations`（`en` / `zh-Hans` / `zh-Hant`）并内置 `.lproj/InfoPlist.strings`，原生适配系统语言与 macOS 单应用语言设置；
+  - 动态本地化内置默认主力账号文案，补齐 CLI 遗漏的英文输出，并优雅处理取消授权（不再弹出英文 `execution error (-128)` 报错窗）；
+  - 新增「受保护运行脚本版本检测」，升级应用后主窗口与安全状态胶囊会自动提示一键同步最新版 root 运行脚本。
+
 ## v1.1.0 (2026-11-30)
 
 ### 界面全面重构（HIG 原生体验升级）
@@ -18,7 +39,7 @@
   - 常驻横幅升级为自动淡出的底部浮层提示（Toast）；
   - 隔离环境状态收进右上角状态胶囊，点开弹出 4 项健康检查详情；
   - 未初始化或尚未添加副号时提供清晰的步骤引导卡片。
-- **全新 4 标签页原生 macOS 设置窗口**（`⌘,`）：分为「通用 / 同步与内存 / 命令行 / 安全」四页，内置一键安装/修复 CLI 软链与常用命令拷贝。
+- **全新 4 标签页原生 macOS 设置窗口**（`⌘,`）：分为「通用 / 显示与同步 / 命令行 / 安全」四页，内置一键安装/修复 CLI 软链与常用命令拷贝。
 - **添加/编辑副号表单升级**：支持从常见 App Store 地区列表选择并自动填充显示名称与 CLI 简称，附带简称合法性与冲突实时校验及顶部卡片预览。
 - **全场景错误提示**：即使在「仅菜单栏」模式下出错，也会弹出原生系统提示窗，不再静默失败。
 
@@ -36,6 +57,26 @@
 
 [简体中文](#zh-cn) | [English](#english)
 
+## v1.2.0 (2026-11-30)
+
+### New Official Icon Suite, Zero-Password Setup, Crisp Loopback Quality & Full Localization Audit
+- **New Custom macOS Icon Suite**:
+  - Replaced placeholder symbols with the redesigned `AppIcon.svg` and 5 matching monochrome template icons (Menu Bar idle/active, Store, Subscriptions, Add Account), automatically adapting to Light/Dark mode and system accent colors, rasterized cleanly via built-in macOS `WebKit` with zero third-party build dependencies.
+- **Zero-Password Account Creation & First Launch**:
+  - Added signed Keychain helper `store-vnc-keychain`: creating a hidden sandbox account now auto-generates a strong 28-character random local password in memory, sets it via `OpenDirectory`, and stores it directly in your macOS login Keychain pre-trusted for Apple's `Screen Sharing.app` (`srvr="127.0.0.1:<port>"`, `ptcl="vnc "`).
+  - Eliminates both the password setup dialog and the first-connect password sheet while keeping secrets out of `argv`, files, and logs; removing accounts or uninstalling cleans up Keychain items automatically.
+- **Crisp Loopback Quality (Full Quality Default + High Performance Option)**:
+  - Added a 3-mode **Display Quality** selector in Settings (**Display & Sync**) and `applestorebox quality <fullQuality|highPerformance|adaptive>`.
+  - Defaults to uncompressed **Full Quality** (`?quality=full&numVirtualDisplays=0` plus syncing `com.apple.ScreenSharing` `controlObserveQuality = 5`) for sharp, reliable rendering across all Macs and concurrent windows, with optional **High Performance** (`?quality=high&numVirtualDisplays=1`) available on Apple Silicon.
+  - Expanded the `pf` loopback-only anchor to ports `5900:5902` (TCP/UDP, IPv4 & IPv6).
+- **Instant One-Click Launch (Native Swift `AXUIElement`)**:
+  - Rewrote `SelfLoginSheetConfirmer` from slow `NSAppleScript + System Events` polling to a pure native **50ms Swift `AXUIElement`** watcher — eliminating the extra System Events Automation permission prompt and working cleanly across all macOS languages.
+  - Enabled by default with a dismissible one-click Accessibility guidance bar in the main window.
+- **End-to-End Localization & Upgrade Polish**:
+  - Fixed root `applestorebox-admin.sh` fallback dialogs showing English on Chinese macOS by passing explicit language codes and resolving real console user prefs with `sudo -H -u`.
+  - Updated `CFBundleLocalizations` to standard BCP-47 (`en`, `zh-Hans`, `zh-Hant`) with real `.lproj/InfoPlist.strings` bundles so both macOS system language and per-app language overrides work seamlessly.
+  - Dynamically localized unmodified default host profile strings, fixed remaining unlocalized CLI output, handled user-cancelled admin prompts gracefully (no scary `(-128)` alerts), and added automatic detection when root runtime scripts need a one-click update after upgrading the app.
+
 ## v1.1.0 (2026-11-30)
 
 ### Full Frontend Overhaul (Native macOS HIG)
@@ -48,7 +89,7 @@
   - Flag- and color-coded account cards with live status chips, memory figures, prominent default action button, double-click launch, and `⋯` / context menus.
   - Replaced the static status banner with an auto-dismissing bottom activity toast.
   - Compact top-right isolation health pill with a 4-check popover and step-by-step onboarding cards.
-- **Native 4-Tab Settings Window** (`⌘,`): General, Sync & Memory, Command Line (with 1-click CLI symlink install/copy), and Security.
+- **Native 4-Tab Settings Window** (`⌘,`): General, Display & Sync, Command Line (with 1-click CLI symlink install/copy), and Security.
 - **Region-Aware Add/Edit Account Sheets**: Pick from common App Store storefronts to auto-fill display name and CLI alias, with real-time validation and live card preview.
 - **Modal Error Alerts Everywhere**: Errors surface as native alerts even when running in Menu Bar Only mode.
 

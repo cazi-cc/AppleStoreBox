@@ -3,6 +3,7 @@ import Foundation
 
 struct InfraHealthStatus: Equatable {
     var runtimeInstalled: Bool = false
+    var runtimeScriptsUpToDate: Bool = true
     var screenSharingListening: Bool = false
     var pfLoopbackLocked: Bool = false
     var pfLaunchDaemonInstalled: Bool = false
@@ -14,13 +15,54 @@ struct InfraHealthStatus: Equatable {
         runtimeInstalled && screenSharingListening && pfLoopbackLocked && pfLaunchDaemonInstalled
     }
 
+    var needsRuntimeUpdate: Bool {
+        isInfraReady && !runtimeScriptsUpToDate
+    }
+
     static func == (lhs: InfraHealthStatus, rhs: InfraHealthStatus) -> Bool {
-        lhs.runtimeInstalled == rhs.runtimeInstalled
-            && lhs.screenSharingListening == rhs.screenSharingListening
-            && lhs.pfLoopbackLocked == rhs.pfLoopbackLocked
-            && lhs.pfLaunchDaemonInstalled == rhs.pfLaunchDaemonInstalled
-            && lhs.cliInstalled == rhs.cliInstalled
-            && lhs.accessibilityGranted == rhs.accessibilityGranted
+        guard lhs.runtimeInstalled == rhs.runtimeInstalled,
+              lhs.runtimeScriptsUpToDate == rhs.runtimeScriptsUpToDate,
+              lhs.screenSharingListening == rhs.screenSharingListening,
+              lhs.pfLoopbackLocked == rhs.pfLoopbackLocked,
+              lhs.pfLaunchDaemonInstalled == rhs.pfLaunchDaemonInstalled,
+              lhs.cliInstalled == rhs.cliInstalled,
+              lhs.accessibilityGranted == rhs.accessibilityGranted,
+              lhs.activeSandboxProcesses.count == rhs.activeSandboxProcesses.count
+        else { return false }
+        for (k, lv) in lhs.activeSandboxProcesses {
+            guard let rv = rhs.activeSandboxProcesses[k],
+                  lv.count == rv.count,
+                  Int(lv.rssMB.rounded()) == Int(rv.rssMB.rounded())
+            else { return false }
+        }
+        return true
+    }
+}
+
+private enum AdminHelperError: LocalizedError {
+    case cancelled
+    case missingScripts
+    case failed(Int, String)
+
+    var isCancelled: Bool {
+        if case .cancelled = self { return true }
+        return false
+    }
+
+    var errorDescription: String? {
+        switch self {
+        case .cancelled:
+            return L10n.t("已取消操作。", "Action cancelled.")
+        case .missingScripts:
+            return L10n.t(
+                "找不到系统管理脚本，请先运行初始化或重新下载安装 AppleStoreBox.app。",
+                "Admin helper script not found. Please initialize or reinstall AppleStoreBox.app."
+            )
+        case .failed(_, let detail):
+            return detail.isEmpty
+                ? L10n.t("操作未完成或执行失败", "Action did not complete")
+                : detail
+        }
     }
 }
 
@@ -91,6 +133,7 @@ final class AppleStoreBoxController: ObservableObject {
             let fm = FileManager.default
             var next = InfraHealthStatus()
             next.runtimeInstalled = fm.isExecutableFile(atPath: AppleStoreBoxPaths.installedAdminScript.path)
+            next.runtimeScriptsUpToDate = next.runtimeInstalled && AppleStoreBoxPaths.areInstalledRuntimeScriptsUpToDate()
             next.screenSharingListening = Self.checkPort5900Listening()
             next.pfLoopbackLocked = fm.fileExists(atPath: AppleStoreBoxIdentifiers.pfAnchorPath)
             next.pfLaunchDaemonInstalled = fm.fileExists(atPath: AppleStoreBoxIdentifiers.pfDaemonPlistPath)
@@ -163,25 +206,34 @@ final class AppleStoreBoxController: ObservableObject {
     func installOrRepairInfra() {
         guard let infraDir = AppleStoreBoxPaths.bundledInfraDir() else {
             alertError = L10n.t(
-                "未找到应用内置的基础设施脚本，请重新通过 scripts/build.sh 编译安装 AppleStoreBox.app。",
-                "Bundled infrastructure scripts were not found inside AppleStoreBox.app. Rebuild with scripts/build.sh."
+                "未找到应用内置的基础设施脚本，请重新下载安装 AppleStoreBox.app。",
+                "Bundled infrastructure scripts were not found inside AppleStoreBox.app. Please reinstall AppleStoreBox.app."
             )
             return
         }
 
+        let isUpdate = health.isInfraReady
+        let lang = L10n.languageCode
         isBusyAdminAction = true
-        statusBanner = L10n.t(
-            "正在初始化本机安全隔离环境（root:wheel 运行目录 + 5900 仅回环 pf 规则 + 屏幕共享）…",
-            "Initializing local isolation infrastructure (root:wheel runtime, loopback-only pf lock, Screen Sharing)…"
-        )
+        statusBanner = isUpdate
+            ? L10n.t("正在更新受保护的运行脚本与仅回环防火墙规则…", "Updating protected runtime scripts and loopback firewall rules…")
+            : L10n.t(
+                "正在初始化本机安全隔离环境（root:wheel 运行目录 + 5900–5902 仅回环 pf 规则 + 屏幕共享）…",
+                "Initializing local isolation infrastructure (root:wheel runtime, loopback-only pf lock, Screen Sharing)…"
+            )
 
         DispatchQueue.global(qos: .userInitiated).async {
             let result = Self.runAdminHelper(
-                prompt: L10n.t(
-                    "AppleStoreBox：安装系统隔离运行环境、启用仅本机回环 5900 的 pf 防火墙规则及重启守护",
-                    "AppleStoreBox: Install isolated local runtime, loopback-only pf rule for port 5900, and reboot persistence daemon"
-                ),
-                args: ["install-infra", infraDir.path],
+                prompt: isUpdate
+                    ? L10n.t(
+                        "AppleStoreBox：更新受保护的运行脚本（含零密码钥匙串写入与 5900–5902 仅回环 pf 规则）",
+                        "AppleStoreBox: Update protected runtime scripts (zero-password Keychain helper and loopback-only pf rules for ports 5900–5902)"
+                    )
+                    : L10n.t(
+                        "AppleStoreBox：安装系统隔离运行环境、启用仅本机回环 5900–5902 的 pf 防火墙规则及重启守护",
+                        "AppleStoreBox: Install isolated local runtime, loopback-only pf rule for ports 5900–5902, and reboot persistence daemon"
+                    ),
+                args: ["install-infra", infraDir.path, lang],
                 preferBundled: true
             )
             DispatchQueue.main.async {
@@ -193,15 +245,21 @@ final class AppleStoreBoxController: ObservableObject {
                         self.syncHostPreferences(silent: true)
                     }
                     self.refreshHealth()
-                    self.statusBanner = L10n.t(
-                        "本机安全隔离环境初始化完成，现在可以新增或一键打开副号了。",
-                        "Local isolation infrastructure is ready. You can now add and launch sandbox accounts."
-                    )
+                    self.statusBanner = isUpdate
+                        ? L10n.t("受保护的运行脚本已更新至最新版本。", "Protected runtime scripts updated to the latest version.")
+                        : L10n.t(
+                            "本机安全隔离环境初始化完成，现在可以新增或一键打开副号了。",
+                            "Local isolation infrastructure is ready. You can now add and launch sandbox accounts."
+                        )
                 case .failure(let error):
-                    self.alertError = L10n.t(
-                        "初始化隔离环境失败：\(error.localizedDescription)",
-                        "Failed to initialize isolation environment: \(error.localizedDescription)"
-                    )
+                    if error.isCancelled {
+                        self.statusBanner = L10n.t("已取消操作", "Action cancelled")
+                    } else {
+                        self.alertError = L10n.t(
+                            "初始化隔离环境失败：\(error.localizedDescription)",
+                            "Failed to initialize isolation environment: \(error.localizedDescription)"
+                        )
+                    }
                 }
             }
         }
@@ -215,6 +273,7 @@ final class AppleStoreBoxController: ObservableObject {
             sessionStates[profile.id] = .idle
         }
 
+        let lang = L10n.languageCode
         isBusyAdminAction = true
         statusBanner = L10n.t("正在卸载系统隔离环境与隐藏副号…", "Uninstalling local isolation environment and hidden sandbox users…")
 
@@ -224,7 +283,7 @@ final class AppleStoreBoxController: ObservableObject {
                     "AppleStoreBox：彻底卸载系统隔离环境（关闭屏幕共享、移除 pf 规则与重启守护、删除所有 applestorebox_* 隐藏副号）",
                     "AppleStoreBox: Uninstall isolation infrastructure (disable Screen Sharing, remove pf rule & daemon, delete all applestorebox_* sandbox users)"
                 ),
-                args: ["uninstall-all"],
+                args: ["uninstall-all", lang],
                 preferBundled: false
             )
             DispatchQueue.main.async {
@@ -239,10 +298,14 @@ final class AppleStoreBoxController: ObservableObject {
                         "Isolation infrastructure, pf rules, and all sandbox accounts have been cleanly removed."
                     )
                 case .failure(let error):
-                    self.alertError = L10n.t(
-                        "卸载系统隔离环境失败：\(error.localizedDescription)",
-                        "Failed to uninstall isolation infrastructure: \(error.localizedDescription)"
-                    )
+                    if error.isCancelled {
+                        self.statusBanner = L10n.t("已取消卸载", "Uninstall cancelled")
+                    } else {
+                        self.alertError = L10n.t(
+                            "卸载系统隔离环境失败：\(error.localizedDescription)",
+                            "Failed to uninstall isolation infrastructure: \(error.localizedDescription)"
+                        )
+                    }
                 }
             }
         }
@@ -256,8 +319,8 @@ final class AppleStoreBoxController: ObservableObject {
 
         if !health.runtimeInstalled {
             alertError = L10n.t(
-                "尚未初始化本机隔离环境，请先点击顶部或偏好设置里的「初始化本机隔离环境」。",
-                "Local isolation infrastructure is not initialized yet. Click 'Initialize Isolation Environment' first."
+                "尚未初始化本机隔离环境，请先点击主窗口顶部的「一键初始化」。",
+                "Local isolation infrastructure is not initialized yet. Click 'Set Up Now' at the top of the window first."
             )
             return
         }
@@ -274,33 +337,40 @@ final class AppleStoreBoxController: ObservableObject {
             return
         }
 
+        let displayName = profile.localizedDisplayName
         if relays[profile.id] != nil {
             activateScreenSharing()
             statusBanner = L10n.t(
-                "已向「\(profile.displayName)」发送跳转请求：\(target.displayName)",
-                "Sent jump request to \"\(profile.displayName)\": \(target.displayName)"
+                "已向「\(displayName)」发送跳转请求：\(target.displayName)",
+                "Sent jump request to \"\(displayName)\": \(target.displayName)"
             )
             return
         }
+
+        let hasOtherActiveSandbox = relays.keys.contains { $0 != profile.id }
+        let quality = config.settings.displayQuality
+        quality.applyScreenSharingClientPreference()
 
         sessionStates[profile.id] = .launching
         let relay = ProfileLoopbackRelay(username: profile.localUsername, listenPort: profile.relayPort)
         let profileID = profile.id
         let username = profile.localUsername
         let port = profile.relayPort
-        let displayName = profile.displayName
 
         relay.onReady = { [weak self] in
             DispatchQueue.main.async {
                 guard let self else { return }
-                let urlString = "vnc://\(username)@127.0.0.1:\(port)"
-                guard let url = URL(string: urlString), NSWorkspace.shared.open(url) else {
+                guard let url = quality.vncURL(
+                    username: username,
+                    port: port,
+                    otherActiveSandboxSessions: hasOtherActiveSandbox
+                ), NSWorkspace.shared.open(url) else {
                     self.relays.removeValue(forKey: profileID)
                     relay.stop()
                     self.sessionStates[profileID] = .idle
                     self.alertError = L10n.t(
-                        "无法拉起系统「屏幕共享」连接到 \(urlString)。",
-                        "Could not open macOS Screen Sharing for \(urlString)."
+                        "无法拉起系统「屏幕共享」连接到 127.0.0.1:\(port)。",
+                        "Could not open macOS Screen Sharing for 127.0.0.1:\(port)."
                     )
                     return
                 }
@@ -370,7 +440,7 @@ final class AppleStoreBoxController: ObservableObject {
         triggerSessionLogout(
             profileID: profile.id,
             username: profile.localUsername,
-            displayName: profile.displayName
+            displayName: profile.localizedDisplayName
         )
     }
 
@@ -400,8 +470,8 @@ final class AppleStoreBoxController: ObservableObject {
     ) {
         guard health.runtimeInstalled else {
             alertError = L10n.t(
-                "请先点击「一键初始化隔离环境」，完成后再新增隐藏副号。",
-                "Please initialize the local isolation environment before adding a sandbox account."
+                "请先点击「一键初始化」，完成后再添加隐藏副号。",
+                "Please complete the one-time setup before adding a sandbox account."
             )
             return
         }
@@ -436,25 +506,26 @@ final class AppleStoreBoxController: ObservableObject {
         }
 
         let port = AppleStoreBoxConfigStore.nextAvailablePort(in: config.profiles)
+        let lang = L10n.languageCode
         isBusyAdminAction = true
         statusBanner = L10n.t(
-            "正在创建隐藏沙盒副号 \(username)（请在弹窗完成授权与本机密码设置）…",
-            "Creating hidden sandbox user \(username) (approve authorization and set its local window password)…"
+            "正在创建隐藏沙盒副号 \(username)（自动配置随机窗口密码与本机钥匙串）…",
+            "Creating hidden sandbox user \(username) (auto-configuring local Keychain credential)…"
         )
 
         DispatchQueue.global(qos: .userInitiated).async {
             let result = Self.runAdminHelper(
                 prompt: L10n.t(
-                    "AppleStoreBox：创建隐藏极简副号 \(username)（\(displayName)）并加入本机屏幕共享白名单",
-                    "AppleStoreBox: Create hidden sandbox user \(username) (\(displayName)) and allow loopback Screen Sharing"
+                    "AppleStoreBox：创建隐藏极简副号 \(username)（\(displayName)）并自动配置本机屏幕共享钥匙串",
+                    "AppleStoreBox: Create hidden sandbox user \(username) (\(displayName)) and configure loopback Screen Sharing Keychain"
                 ),
-                args: ["add-user", username, displayName],
+                args: ["add-user", username, displayName, String(port), lang],
                 preferBundled: false
             )
             DispatchQueue.main.async {
                 self.isBusyAdminAction = false
                 switch result {
-                case .success:
+                case .success(let output):
                     let profile = StoreProfile(
                         alias: alias,
                         displayName: displayName,
@@ -471,12 +542,23 @@ final class AppleStoreBoxController: ObservableObject {
                         self.syncHostPreferences(silent: true)
                     }
                     self.refreshHealth()
-                    self.statusBanner = L10n.t(
-                        "已新增副号「\(displayName)」（\(username)），首次点开登录一次 Apple ID 即可永久免二次验证。",
-                        "Added \"\(displayName)\" (\(username)). Sign in to Apple ID once in its window for permanent zero-2FA access."
-                    )
+                    if output.contains("CREATED_WITH_KEYCHAIN:") {
+                        self.statusBanner = L10n.t(
+                            "已新增副号「\(displayName)」，窗口密码已自动存入本机钥匙串，点一下即可启动。",
+                            "Added \"\(displayName)\". Its local window credential was saved to Keychain — one click to launch."
+                        )
+                    } else {
+                        self.statusBanner = L10n.t(
+                            "已新增副号「\(displayName)」（\(username)），首次点开登录一次 Apple ID 即可永久免二次验证。",
+                            "Added \"\(displayName)\" (\(username)). Sign in to Apple ID once in its window for permanent zero-2FA access."
+                        )
+                    }
                 case .failure(let error):
-                    self.alertError = L10n.t("新增副号失败：\(error.localizedDescription)", "Failed to add account: \(error.localizedDescription)")
+                    if error.isCancelled {
+                        self.statusBanner = L10n.t("已取消新增副号", "Add account cancelled")
+                    } else {
+                        self.alertError = L10n.t("新增副号失败：\(error.localizedDescription)", "Failed to add account: \(error.localizedDescription)")
+                    }
                 }
             }
         }
@@ -489,21 +571,23 @@ final class AppleStoreBoxController: ObservableObject {
         }
         releaseProfile(profile)
 
+        let displayName = profile.localizedDisplayName
         if !deleteSystemUser {
             config.profiles.removeAll { $0.id == profile.id }
             persistConfig()
             refreshHealth()
             statusBanner = L10n.t(
-                "已从 AppleStoreBox 列表移除「\(profile.displayName)」（本机系统用户保留）。",
-                "Removed \"\(profile.displayName)\" from AppleStoreBox (local macOS user kept)."
+                "已从 AppleStoreBox 列表移除「\(displayName)」（本机系统用户保留）。",
+                "Removed \"\(displayName)\" from AppleStoreBox (local macOS user kept)."
             )
             return
         }
 
+        let lang = L10n.languageCode
         isBusyAdminAction = true
         statusBanner = L10n.t("正在移除系统隐藏副号 \(profile.localUsername)…", "Removing hidden system user \(profile.localUsername)…")
         let username = profile.localUsername
-        let displayName = profile.displayName
+        let port = profile.relayPort
         let id = profile.id
 
         DispatchQueue.global(qos: .userInitiated).async {
@@ -512,7 +596,7 @@ final class AppleStoreBoxController: ObservableObject {
                     "AppleStoreBox：删除本机隐藏沙盒副号 \(username)（\(displayName)）",
                     "AppleStoreBox: Delete hidden local sandbox user \(username) (\(displayName))"
                 ),
-                args: ["remove-user", username],
+                args: ["remove-user", username, String(port), lang],
                 preferBundled: false
             )
             DispatchQueue.main.async {
@@ -527,7 +611,11 @@ final class AppleStoreBoxController: ObservableObject {
                         "Deleted \"\(displayName)\" and local user \(username)."
                     )
                 case .failure(let error):
-                    self.alertError = L10n.t("删除副号失败：\(error.localizedDescription)", "Failed to delete account: \(error.localizedDescription)")
+                    if error.isCancelled {
+                        self.statusBanner = L10n.t("已取消删除副号", "Delete cancelled")
+                    } else {
+                        self.alertError = L10n.t("删除副号失败：\(error.localizedDescription)", "Failed to delete account: \(error.localizedDescription)")
+                    }
                 }
             }
         }
@@ -625,14 +713,9 @@ final class AppleStoreBoxController: ObservableObject {
         prompt: String,
         args: [String],
         preferBundled: Bool
-    ) -> Result<String, Error> {
+    ) -> Result<String, AdminHelperError> {
         guard let tools = AppleStoreBoxPaths.resolvedAdminScripts(preferBundled: preferBundled) else {
-            return .failure(NSError(domain: "AppleStoreBoxAdmin", code: 2, userInfo: [
-                NSLocalizedDescriptionKey: L10n.t(
-                    "找不到系统管理脚本，请先运行初始化或重新安装 AppleStoreBox.app。",
-                    "Admin helper script not found. Please initialize or reinstall AppleStoreBox.app."
-                )
-            ]))
+            return .failure(.missingScripts)
         }
 
         let proc = Process()
@@ -653,13 +736,17 @@ final class AppleStoreBoxController: ObservableObject {
             let detail = errText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
                 ? outText.trimmingCharacters(in: .whitespacesAndNewlines)
                 : errText.trimmingCharacters(in: .whitespacesAndNewlines)
-            return .failure(NSError(domain: "AppleStoreBoxAdmin", code: Int(proc.terminationStatus), userInfo: [
-                NSLocalizedDescriptionKey: detail.isEmpty
-                    ? L10n.t("操作已取消或执行失败", "Action cancelled or failed")
-                    : detail
-            ]))
+            if proc.terminationStatus == 125
+                || detail.contains("APPLESTOREBOX_CANCELLED")
+                || detail.contains("(-128)")
+                || detail.localizedCaseInsensitiveContains("user canceled")
+                || detail.contains("用户已取消")
+                || detail.contains("使用者已取消") {
+                return .failure(.cancelled)
+            }
+            return .failure(.failed(Int(proc.terminationStatus), detail))
         } catch {
-            return .failure(error)
+            return .failure(.failed(1, error.localizedDescription))
         }
     }
 

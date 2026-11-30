@@ -1,5 +1,9 @@
 <a id="zh-cn"></a>
 
+<p align="center">
+  <img src="./Resources/Icons/AppIcon.svg" width="96" height="96" alt="AppleStoreBox Icon" />
+</p>
+
 # AppleStoreBox
 
 **免二次验证、不切主力桌面的 macOS 多区 Apple Store / 订阅管理秒切工具。**
@@ -50,31 +54,31 @@
 - **16GB 内存友好设计**
   - 默认开启「关窗后自动注销副号会话」，先优雅退出 App Store 再释放图形桌面进程（注销本地会话**不会**登出 Apple ID）。
 - **严密本机安全边界**
-  - 系统原生 `pf` 锚点规则（`dev.applestorebox.loopback`）阻断所有非 `lo0` 网卡的 `5900` 端口入站（覆盖 IPv4 与 IPv6），局域网与公网均无法连入。
+  - 系统原生 `pf` 锚点规则（`dev.applestorebox.loopback`）阻断所有非 `lo0` 网卡的 `5900–5902` 端口入站（覆盖 IPv4 与 IPv6），局域网与公网均无法连入。
   - 安装开机守护 `/Library/LaunchDaemons/dev.applestorebox.pf.plist`，重启 Mac 后依然持久锁定。
   - 屏幕共享访问白名单（`com.apple.access_screensharing`）仅放行专用 `applestorebox_*` 隐藏副号。
-  - 所有特权执行脚本严格隔离在 `root:wheel 0755` 目录（`/Library/Application Support/AppleStoreBox`），与 `/Users/Shared/AppleStoreBox` 下的纯数据 IPC 彻底分离。
-- **可选真·一键直入**
-  - 可在偏好设置按需开启「自动点选“以本人身份登录”弹窗」（仅开启该选项时才需要辅助功能权限）。
+  - 所有特权执行脚本与助手严格隔离在 `root:wheel 0755` 目录（`/Library/Application Support/AppleStoreBox`），与 `/Users/Shared/AppleStoreBox` 下的纯数据 IPC 彻底分离。
+- **超清回环画质 + 零密码新建 + 点一下直达**
+  - 默认启用无压缩**最高画质**屏幕共享（`?quality=full&numVirtualDisplays=0` 并同步写入 `controlObserveQuality = 5`），告别默认自适应模糊压缩且支持多副号并发窗口；同时可在设置中按需切换 Apple Silicon **高性能 Retina** 模式。
+  - 新建副号时自动生成 28 位随机窗口密码并直接写入本机登录钥匙串授权给「屏幕共享」，新建与首次连接均**免设密、免输密**。
+  - 内置 50ms 原生 `AXUIElement` 监听（无需 System Events 自动化权限），授予一次辅助功能权限即可自动跳过「以本人身份登录 → 连接」确认窗，真正点一下直达。
 - **一键彻底卸载**
-  - 随时在偏好设置或终端运行 `applestorebox uninstall`，一键关闭屏幕共享、移除 `pf` 规则与开机守护、恢复原始 ACL 并清理全部 `applestorebox_*` 隐藏副号。
+  - 随时在偏好设置或终端运行 `applestorebox uninstall`，一键关闭屏幕共享、移除 `pf` 规则与开机守护、恢复原始 ACL 并清理全部 `applestorebox_*` 隐藏副号与钥匙串项。
 
 ---
 
 ## 直接下载使用（推荐）
 
-1. 前往 [Releases 页面](https://github.com/cazi-cc/AppleStoreBox/releases) 下载最新 `AppleStoreBox-v1.1.0-macos-arm64.zip`（支持 Apple Silicon，macOS 15.0 及以上）。
+1. 前往 [Releases 页面](https://github.com/cazi-cc/AppleStoreBox/releases) 下载最新 `AppleStoreBox-v1.2.0-macos-arm64.zip`（支持 Apple Silicon，macOS 15.0 及以上）。
 2. 解压后将 `AppleStoreBox.app` 拖入 `/Applications/`。
 3. **首次打开提示**：由于开源版本暂未使用付费 Apple Developer 证书公证，从浏览器下载后 macOS Gatekeeper 可能会拦截提示“已损坏”或“无法验证开发者”。在终端运行下面一行命令解除下载隔离属性后即可正常双击打开：
    ```bash
    xattr -cr /Applications/AppleStoreBox.app
    ```
 4. 打开 **AppleStoreBox**，点击初始化引导卡片中的 **「一键初始化」**（一次管理员授权完成本机安全隔离部署，并自动安装 `applestorebox` 命令行入口）。
-5. 点击右上角 **`+`**（或菜单栏「添加副号…」），选择地区即可自动填充名称与简称（如 🇺🇸 `美区账号` / `us`），设置该隐藏用户的本地窗口密码。
-6. 点击账号卡片上的主按钮（或双击卡片 / 在菜单栏单击账号，按住 `⌥` 可切换另一动作）：
-   - 仅首次连接时，在屏幕共享框输入刚才设的本地窗口密码、勾选 **「在我的钥匙串中记住此密码」**，选择 **「以本人身份登录」**；
-   - 在独立窗口的 **App Store** 中正常登录你的副号 Apple ID（**无需登录系统 iCloud**）。
-7. 用完直接关掉窗口即可。之后每次点「商店」或「订阅」，均 **0 Apple ID 密码、0 二次验证**，且键鼠手感与主桌面完全一致。
+5. 点击右上角 **`+`**（或菜单栏「添加副号…」），选择地区即可自动填充名称与简称（如 🇺🇸 `美区账号` / `us`）。通过一次管理员授权后，AppleStoreBox 会自动生成随机窗口密码并存入本机钥匙串，全程无需手动设密。
+6. （可选推荐）按主窗口顶部引导授予一次 **辅助功能** 权限，之后点击账号卡片或菜单栏项时将自动跳过「以本人身份登录 → 连接」弹窗，真正点一下直达。
+7. 首次打开副号窗口后，在独立窗口的 **App Store** 中正常登录你的副号 Apple ID（**无需登录系统 iCloud**）。用完直接关掉窗口即可，之后每次点「商店」或「订阅」均 **0 密码、0 二次验证、超清 Retina 画质**，且键鼠手感与主桌面完全一致。
 
 ---
 
@@ -106,7 +110,8 @@ applestorebox stop <alias>                       # 立即注销释放副号会�
 applestorebox sync                               # 立即同步主账号键鼠/键盘/外观偏好
 applestorebox status                             # 查看安全防线与各副号内存占用
 applestorebox mode <both|menuBarOnly|windowOnly> # 切换图形端主力入口形态
-applestorebox add <alias> <名称> [区码] [区名]     # 新增隐藏副号
+applestorebox quality <highPerformance|fullQuality|adaptive> # 切换副号虚拟窗口画质
+applestorebox add <alias> <名称> [区码] [区名]     # 新增隐藏副号（自动写入钥匙串）
 applestorebox remove <alias> [--keep-user]       # 移除指定副号
 applestorebox uninstall                          # 一键彻底卸载全部系统隔离配置
 ```
@@ -176,25 +181,28 @@ Traditional macOS App Store account switchers automate signing out and signing b
 - **Ultra-Lean Memory Lifecycle**:
   - Closing a sandbox window gracefully quits App Store and logs out that sandbox GUI session automatically (logging out a local macOS user session **never** signs out its Apple ID).
 - **Hardened Local Security Boundary**:
-  - Native `pf` anchor (`dev.applestorebox.loopback`) drops all non-loopback IPv4 & IPv6 inbound port `5900` traffic, persisted across reboots via `/Library/LaunchDaemons/dev.applestorebox.pf.plist`.
+  - Native `pf` anchor (`dev.applestorebox.loopback`) drops all non-loopback IPv4 & IPv6 inbound port `5900–5902` traffic, persisted across reboots via `/Library/LaunchDaemons/dev.applestorebox.pf.plist`.
   - Screen Sharing ACL (`com.apple.access_screensharing`) is restricted strictly to `applestorebox_*` hidden users.
   - Privileged executables live strictly in `root:wheel 0755` (`/Library/Application Support/AppleStoreBox`), separated from data-only IPC under `/Users/Shared/AppleStoreBox`.
-- **Optional Zero-Click Sheet Confirmation & 1-Click Full Uninstall**:
-  - Optional toggle in Settings to auto-confirm the Screen Sharing `"Log in as yourself"` sheet (Accessibility permission required only if enabled), plus 1-click full uninstall in Settings or `applestorebox uninstall`.
+- **Crisp Loopback Quality, Zero-Password Setup & True One-Click Launch**:
+  - Defaults to uncompressed **Full Quality** (`?quality=full&numVirtualDisplays=0` + `controlObserveQuality = 5`) for crisp text across all Macs and concurrent windows, with optional **High Performance** mode available in Settings on Apple Silicon.
+  - Creating an account auto-generates a 28-character random window password and saves it straight to your macOS Keychain pre-trusted for `Screen Sharing.app` — zero password typing during creation or first connect.
+  - Built-in 50ms native `AXUIElement` confirmer (no System Events Automation prompt needed) skips the `"Log in as yourself → Connect"` dialog once Accessibility is granted, plus 1-click full uninstall (`applestorebox uninstall`).
 
 ---
 
 ## Download & Run (Recommended)
 
-1. Download the latest `AppleStoreBox-v1.1.0-macos-arm64.zip` from [Releases](https://github.com/cazi-cc/AppleStoreBox/releases) (Apple Silicon, macOS 15.0+).
+1. Download the latest `AppleStoreBox-v1.2.0-macos-arm64.zip` from [Releases](https://github.com/cazi-cc/AppleStoreBox/releases) (Apple Silicon, macOS 15.0+).
 2. Unzip and drag `AppleStoreBox.app` into `/Applications/`.
 3. **First launch note**: Because this open-source release is ad-hoc signed without a paid Apple Developer notarization certificate, clear the browser quarantine flag once before opening:
    ```bash
    xattr -cr /Applications/AppleStoreBox.app
    ```
 4. Launch **AppleStoreBox** and click **Set Up Now** on the onboarding card (one admin prompt sets up the isolated runtime, loopback-only `pf` lock, and installs the `applestorebox` CLI symlink).
-5. Click **`+`** (or **Add Account…** in the menu bar), pick a region to auto-fill the name and alias, set its local window password, open it once to tick **Remember this password in my keychain**, select **Log in as yourself**, and sign in to your Apple ID inside **App Store** (skip iCloud).
-6. Close the window when finished. Future launches open straight to that account's App Store or Subscriptions with **zero Apple ID password and zero 2FA**.
+5. Click **`+`** (or **Add Account…** in the menu bar) and pick a region to auto-fill the name and alias. After one admin approval, AppleStoreBox automatically creates the hidden user and stores its random window credential in Keychain — no password prompt needed.
+6. *(Recommended)* Click **Grant Access…** on the top one-click banner to enable Accessibility so macOS's `"Log in as yourself → Connect"` sheet is confirmed automatically.
+7. Open the new account once and sign in to your Apple ID inside **App Store** (skip iCloud). Close the window when finished — future launches open straight in with **zero passwords, zero 2FA, and crisp Retina quality**.
 
 ---
 
@@ -222,7 +230,8 @@ applestorebox stop <alias>                       # Log out sandbox session immed
 applestorebox sync                               # Sync host mouse/keyboard/UI preferences
 applestorebox status                             # Inspect pf lock, daemon, and RAM usage
 applestorebox mode <both|menuBarOnly|windowOnly> # Switch GUI entry mode
-applestorebox add <alias> <name> [code] [region] # Create a new hidden sandbox account
+applestorebox quality <highPerformance|fullQuality|adaptive> # Switch virtual window display quality
+applestorebox add <alias> <name> [code] [region] # Create a new hidden sandbox account (auto Keychain)
 applestorebox remove <alias> [--keep-user]       # Remove a sandbox account
 applestorebox uninstall                          # Complete system rollback
 ```

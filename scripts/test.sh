@@ -18,14 +18,14 @@ fi
 rm -rf "$TEST_DIR"
 mkdir -p "$TEST_DIR"
 
-echo "==> 1/3 Checking shell, Python & AppleScript syntax..."
+echo "==> 1/4 Checking shell, Python & AppleScript syntax..."
 bash -n "$PROJECT_DIR/scripts/session-agent.sh"
 bash -n "$PROJECT_DIR/scripts/applestorebox-admin.sh"
 bash -n "$PROJECT_DIR/scripts/build.sh"
 python3 -m py_compile "$PROJECT_DIR/scripts/apply-host-prefs.py"
 /usr/bin/osacompile -o "$TEST_DIR/admin-run.scpt" "$PROJECT_DIR/scripts/admin-run.applescript"
 
-echo "==> 2/3 Testing guest preference applier defense-in-depth whitelist..."
+echo "==> 2/4 Testing guest preference applier defense-in-depth whitelist..."
 python3 - "$PROJECT_DIR/scripts" <<'PY'
 import importlib.util, os, sys
 
@@ -72,7 +72,13 @@ assert list(doms["com.apple.dock"].keys()) == ["autohide"]
 print("Defense-in-depth preference whitelist test PASSED.")
 PY
 
-echo "==> 3/3 Compiling & executing Swift unit tests..."
+echo "==> 3/4 Checking helper compilation (OpenDirectory & Keychain)..."
+swiftc -target "${ARCH}-apple-macosx15.0" -sdk "$SDK_PATH" -framework OpenDirectory \
+  "$PROJECT_DIR/Sources/Helper/set-user-password.swift" -o "$TEST_DIR/set-user-password"
+swiftc -suppress-warnings -target "${ARCH}-apple-macosx15.0" -sdk "$SDK_PATH" -framework Security \
+  "$PROJECT_DIR/Sources/Helper/store-vnc-keychain.swift" -o "$TEST_DIR/store-vnc-keychain"
+
+echo "==> 4/4 Compiling & executing Swift unit tests..."
 cat > "$TEST_DIR/TestMain.swift" <<'SWIFT'
 import Foundation
 
@@ -107,11 +113,13 @@ struct AppleStoreBoxTests {
             check(nextPort >= 15901 && !cfg.profiles.map(\.relayPort).contains(nextPort), "port collision")
 
             cfg.settings.presentationMode = .menuBarOnly
+            cfg.settings.displayQuality = .fullQuality
             cfg.settings.autoLogoutOnClose = true
             cfg.settings.autoConfirmSelfLoginSheet = true
             try cfgStore.save(cfg)
             let reloaded = cfgStore.loadOrInitialize()
             check(reloaded.settings.presentationMode == .menuBarOnly, "presentationMode failed to persist")
+            check(reloaded.settings.displayQuality == .fullQuality, "displayQuality failed to persist")
             check(reloaded.settings.autoLogoutOnClose == true, "autoLogoutOnClose failed to persist")
             check(reloaded.settings.autoConfirmSelfLoginSheet == true, "autoConfirmSelfLoginSheet failed to persist")
 
@@ -137,13 +145,57 @@ struct AppleStoreBoxTests {
             check(!xmlText.contains("icloud"), "snapshot must not contain iCloud keys")
             check(!xmlText.contains("authkit"), "snapshot must not contain authkit keys")
 
-            // 3. Subscriptions URL schemes & identifier hygiene
+            // 3. Subscriptions URL schemes, DisplayQuality URL builder & multi-session fallback
             check(AppleStoreBoxSubscriptionsURL.primary.scheme == "macappstores", "primary must be macappstores")
             check(AppleStoreBoxSubscriptionsURL.fallback.scheme == "itms-apps", "fallback must be itms-apps")
             check(AppleStoreBoxIdentifiers.appBundleID == "dev.applestorebox.app", "unexpected bundle id")
-            check(!L10n.t("中文", "English").isEmpty, "L10n failed")
 
-            print("ALL APPLESTOREBOX UNIT TESTS PASSED (3 suites).")
+            let hpSingle = DisplayQuality.highPerformance.vncURL(username: "applestorebox_us", port: 15901, otherActiveSandboxSessions: false)?.absoluteString
+            if DisplayQuality.supportsHighPerformanceHost {
+                check(hpSingle == "vnc://applestorebox_us@127.0.0.1:15901?quality=high&numVirtualDisplays=1", "expected high performance URL, got \(hpSingle ?? "nil")")
+            } else {
+                check(hpSingle == "vnc://applestorebox_us@127.0.0.1:15901?quality=full&numVirtualDisplays=0", "expected Intel fallback to full quality")
+            }
+            let hpSecond = DisplayQuality.highPerformance.vncURL(username: "applestorebox_jp", port: 15902, otherActiveSandboxSessions: true)?.absoluteString
+            check(hpSecond == "vnc://applestorebox_jp@127.0.0.1:15902?quality=full&numVirtualDisplays=0", "2nd concurrent session must fall back to fullQuality")
+            let fullURL = DisplayQuality.fullQuality.vncURL(username: "applestorebox_us", port: 15901)?.absoluteString
+            check(fullURL == "vnc://applestorebox_us@127.0.0.1:15901?quality=full&numVirtualDisplays=0", "fullQuality URL mismatch")
+            let adaptURL = DisplayQuality.adaptive.vncURL(username: "applestorebox_us", port: 15901)?.absoluteString
+            check(adaptURL == "vnc://applestorebox_us@127.0.0.1:15901?quality=adaptive&numVirtualDisplays=0", "adaptive URL mismatch")
+
+            // 4. L10n override & dynamic hostMain localization check
+            let mainDefaultZh = StoreProfile(
+                alias: "main",
+                displayName: "主力账号（本机）",
+                regionCode: "MAIN",
+                regionName: "当前 Mac 主力",
+                kind: .hostMain,
+                localUsername: "tester",
+                note: "直接打开本机当前桌面 App Store，零切换开销。"
+            )
+            let customMain = StoreProfile(
+                alias: "main",
+                displayName: "My Custom Main",
+                regionCode: "MAIN",
+                regionName: "Host",
+                kind: .hostMain,
+                localUsername: "tester",
+                note: "Custom note"
+            )
+            if let lang = ProcessInfo.processInfo.environment["APPLESTOREBOX_LANG"] {
+                if lang == "en" {
+                    check(L10n.languageCode == "en", "expected en")
+                    check(L10n.t("中文", "English") == "English", "L10n en mismatch")
+                    check(mainDefaultZh.localizedDisplayName == "Main Account (Host)", "hostMain default name failed to adapt to en")
+                    check(customMain.localizedDisplayName == "My Custom Main", "custom hostMain name must stay unchanged")
+                } else if lang == "zh" {
+                    check(L10n.languageCode == "zh", "expected zh")
+                    check(L10n.t("中文", "English") == "中文", "L10n zh mismatch")
+                    check(mainDefaultZh.localizedDisplayName == "主力账号（本机）", "hostMain default name failed to adapt to zh")
+                }
+            }
+
+            print("ALL APPLESTOREBOX UNIT TESTS PASSED (4 suites, lang=\(L10n.languageCode)).")
         } catch {
             fputs("UNEXPECTED TEST ERROR: \(error)\n", stderr)
             exit(1)
@@ -157,11 +209,14 @@ swiftc \
   -sdk "$SDK_PATH" \
   -framework AppKit \
   -framework Network \
+  -framework ApplicationServices \
   "$PROJECT_DIR/Sources/Shared/L10n.swift" \
   "$PROJECT_DIR/Sources/Shared/AppleStoreBoxModels.swift" \
   "$PROJECT_DIR/Sources/Shared/AppleStoreBoxConfigStore.swift" \
   "$PROJECT_DIR/Sources/Shared/HostPreferenceSync.swift" \
+  "$PROJECT_DIR/Sources/Shared/SelfLoginSheetConfirmer.swift" \
   "$TEST_DIR/TestMain.swift" \
   -o "$TEST_DIR/applestorebox-tests"
 
-"$TEST_DIR/applestorebox-tests"
+APPLESTOREBOX_LANG=zh "$TEST_DIR/applestorebox-tests"
+APPLESTOREBOX_LANG=en "$TEST_DIR/applestorebox-tests"

@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" role="img" aria-labelledby="title">
+  <title id="title">AppleStoreBox · 订阅管理</title>
+  <g fill="none" stroke="#000" stroke-linecap="round" stroke-linejoin="round">
+    <path stroke-width="2.05" d="M6.3 2.85h11.4c.86 0 1.55.69 1.55 1.55v16.7l-3.62-2.16L12 21.1l-3.63-2.16-3.62 2.16V4.4c0-.86.69-1.55 1.55-1.55Z"/>
+    <path stroke-width="1.75" d="M15.65 10.15a3.8 3.8 0 0 0-7.57.4 3.8 3.8 0 0 0 7.03 2.01M15.8 7.5l-.15 2.65-2.65-.27"/>
+  </g>
+</svg>

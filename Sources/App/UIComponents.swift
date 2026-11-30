@@ -20,7 +20,7 @@ enum SettingsPane: Int, CaseIterable, Identifiable {
     var title: String {
         switch self {
         case .general: return L10n.t("通用", "General")
-        case .sync: return L10n.t("同步与内存", "Sync & Memory")
+        case .sync: return L10n.t("显示与同步", "Display & Sync")
         case .cli: return L10n.t("命令行", "Command Line")
         case .security: return L10n.t("安全", "Security")
         }
@@ -57,6 +57,13 @@ extension LaunchTarget {
         switch self {
         case .store: return "bag"
         case .subscriptions: return "creditcard"
+        }
+    }
+
+    var templateIconName: String {
+        switch self {
+        case .store: return "StoreActionTemplate"
+        case .subscriptions: return "SubscriptionsActionTemplate"
         }
     }
 
@@ -198,8 +205,10 @@ extension InfraHealthStatus {
             Check(
                 id: "runtime",
                 title: L10n.t("受保护的运行环境", "Protected runtime"),
-                detail: L10n.t("root:wheel 0755 · /Library/Application Support/AppleStoreBox", "root:wheel 0755 · /Library/Application Support/AppleStoreBox"),
-                ok: runtimeInstalled
+                detail: runtimeInstalled && !runtimeScriptsUpToDate
+                    ? L10n.t("检测到新版运行脚本，请点击「更新运行脚本」同步最新版本", "Newer runtime scripts are bundled — click Update Runtime to apply")
+                    : L10n.t("root:wheel 0755 · /Library/Application Support/AppleStoreBox", "root:wheel 0755 · /Library/Application Support/AppleStoreBox"),
+                ok: runtimeInstalled && runtimeScriptsUpToDate
             ),
             Check(
                 id: "vnc",
@@ -210,7 +219,7 @@ extension InfraHealthStatus {
             Check(
                 id: "pf",
                 title: L10n.t("仅本机访问锁", "Loopback-only lock"),
-                detail: L10n.t("pf 规则阻断一切非 127.0.0.1 的 5900 入站", "pf blocks all non-127.0.0.1 traffic to port 5900"),
+                detail: L10n.t("pf 规则阻断一切非 127.0.0.1 的 5900–5902 入站", "pf blocks all non-127.0.0.1 traffic to ports 5900–5902"),
                 ok: pfLoopbackLocked
             ),
             Check(
@@ -497,5 +506,38 @@ enum MenuImages {
         let image = NSImage(systemSymbolName: name, accessibilityDescription: description)
         image?.isTemplate = true
         return image
+    }
+
+    static func templateAsset(_ name: String, fallbackSymbol: String, size: CGFloat, description: String? = nil) -> NSImage? {
+        if let image = Bundle.main.image(forResource: NSImage.Name(name)) {
+            let copy = image.copy() as? NSImage ?? image
+            copy.isTemplate = true
+            copy.size = NSSize(width: size, height: size)
+            copy.accessibilityDescription = description
+            return copy
+        }
+        let image = NSImage(systemSymbolName: fallbackSymbol, accessibilityDescription: description)
+        image?.isTemplate = true
+        return image
+    }
+}
+
+/// Renders one of AppleStoreBox's bundled monochrome template icons in SwiftUI with SF Symbol fallback.
+struct TemplateIcon: View {
+    let name: String
+    let fallbackSymbol: String
+    var size: CGFloat = 15
+
+    var body: some View {
+        if let nsImage = MenuImages.templateAsset(name, fallbackSymbol: fallbackSymbol, size: size) {
+            Image(nsImage: nsImage)
+                .renderingMode(.template)
+                .interpolation(.high)
+                .resizable()
+                .aspectRatio(contentMode: .fit)
+                .frame(width: size, height: size)
+        } else {
+            Image(systemName: fallbackSymbol)
+        }
     }
 }

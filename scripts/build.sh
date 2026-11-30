@@ -53,8 +53,8 @@ if [[ -z "$SDK_PATH" ]]; then
   fi
 fi
 
-VERSION="1.1.0"
-BUILD_NUM="2"
+VERSION="1.2.0"
+BUILD_NUM="3"
 BUNDLE_ID="dev.applestorebox.app"
 CLI_DIR="$HOME/.local/bin"
 
@@ -66,7 +66,8 @@ RESOURCES_DIR="$CONTENTS_DIR/Resources"
 INFRA_DIR="$RESOURCES_DIR/Infra"
 
 rm -rf "$BUILD_DIR"
-mkdir -p "$MACOS_DIR" "$HELPERS_DIR" "$INFRA_DIR"
+mkdir -p "$MACOS_DIR" "$HELPERS_DIR" "$INFRA_DIR" \
+  "$RESOURCES_DIR/en.lproj" "$RESOURCES_DIR/zh-Hans.lproj" "$RESOURCES_DIR/zh-Hant.lproj"
 
 echo "==> [1/6] Checking script syntax..."
 chmod +x "$PROJECT_DIR/scripts/apply-host-prefs.py" "$PROJECT_DIR/scripts/session-agent.sh" "$PROJECT_DIR/scripts/applestorebox-admin.sh"
@@ -101,7 +102,7 @@ swiftc \
   "$PROJECT_DIR/Sources/App/AppleStoreBoxApp.swift" \
   -o "$MACOS_DIR/AppleStoreBox"
 
-echo "==> [3/6] Compiling applestorebox CLI & OpenDirectory password helper..."
+echo "==> [3/6] Compiling applestorebox CLI, OpenDirectory & Keychain helpers..."
 swiftc \
   -O \
   -target "${ARCH}-apple-macosx15.0" \
@@ -126,17 +127,48 @@ swiftc \
   "$PROJECT_DIR/Sources/Helper/set-user-password.swift" \
   -o "$INFRA_DIR/set-user-password"
 
-echo "==> [4/6] Bundling self-contained Infra scripts, AppIcon.icns & Info.plist..."
+# SecKeychainItemCreateFromContent is required to match Screen Sharing.app's native "vnc " protocol FourCC & ACL.
+swiftc \
+  -O \
+  -suppress-warnings \
+  -target "${ARCH}-apple-macosx15.0" \
+  -sdk "$SDK_PATH" \
+  -framework Security \
+  "$PROJECT_DIR/Sources/Helper/store-vnc-keychain.swift" \
+  -o "$INFRA_DIR/store-vnc-keychain"
+
+echo "==> [4/6] Bundling self-contained Infra scripts, Localizations, AppIcon.icns & Info.plist..."
 cp "$PROJECT_DIR/scripts/applestorebox-admin.sh" "$INFRA_DIR/applestorebox-admin.sh"
 cp "$PROJECT_DIR/scripts/session-agent.sh" "$INFRA_DIR/session-agent.sh"
 cp "$PROJECT_DIR/scripts/apply-host-prefs.py" "$INFRA_DIR/apply-host-prefs.py"
 cp "$PROJECT_DIR/scripts/admin-run.applescript" "$INFRA_DIR/admin-run.applescript"
-chmod 755 "$INFRA_DIR/applestorebox-admin.sh" "$INFRA_DIR/session-agent.sh" "$INFRA_DIR/apply-host-prefs.py" "$INFRA_DIR/set-user-password"
+chmod 755 "$INFRA_DIR/applestorebox-admin.sh" "$INFRA_DIR/session-agent.sh" "$INFRA_DIR/apply-host-prefs.py" "$INFRA_DIR/set-user-password" "$INFRA_DIR/store-vnc-keychain"
 chmod 644 "$INFRA_DIR/admin-run.applescript"
 
-swiftc -target "${ARCH}-apple-macosx15.0" -sdk "$SDK_PATH" -framework AppKit \
-  "$PROJECT_DIR/scripts/generate-icon.swift" -o "$BUILD_DIR/generate-icon"
-"$BUILD_DIR/generate-icon" "$BUILD_DIR/AppIcon.iconset"
+cat > "$RESOURCES_DIR/en.lproj/InfoPlist.strings" <<'STRINGS'
+"CFBundleDisplayName" = "AppleStoreBox";
+"CFBundleName" = "AppleStoreBox";
+"NSHumanReadableCopyright" = "MIT License · AppleStoreBox Contributors";
+"NSAppleEventsUsageDescription" = "AppleStoreBox uses macOS Authorization Services only when you initialize isolation or manage hidden sandbox accounts.";
+STRINGS
+
+cat > "$RESOURCES_DIR/zh-Hans.lproj/InfoPlist.strings" <<'STRINGS'
+"CFBundleDisplayName" = "AppleStoreBox";
+"CFBundleName" = "AppleStoreBox";
+"NSHumanReadableCopyright" = "MIT 开源协议 · AppleStoreBox Contributors";
+"NSAppleEventsUsageDescription" = "AppleStoreBox 仅在你初始化隔离环境或增删隐藏副号时调用 macOS 系统管理员授权服务。";
+STRINGS
+
+cat > "$RESOURCES_DIR/zh-Hant.lproj/InfoPlist.strings" <<'STRINGS'
+"CFBundleDisplayName" = "AppleStoreBox";
+"CFBundleName" = "AppleStoreBox";
+"NSHumanReadableCopyright" = "MIT 開源協議 · AppleStoreBox Contributors";
+"NSAppleEventsUsageDescription" = "AppleStoreBox 僅在你初始化隔離環境或增刪隱藏副號時呼叫 macOS 系統管理員授權服務。";
+STRINGS
+
+swiftc -O -parse-as-library -target "${ARCH}-apple-macosx15.0" -sdk "$SDK_PATH" -framework AppKit -framework WebKit \
+  "$PROJECT_DIR/scripts/render-icons.swift" -o "$BUILD_DIR/render-icons"
+"$BUILD_DIR/render-icons" "$PROJECT_DIR/Resources/Icons" "$BUILD_DIR/AppIcon.iconset" "$RESOURCES_DIR"
 /usr/bin/iconutil -c icns "$BUILD_DIR/AppIcon.iconset" -o "$RESOURCES_DIR/AppIcon.icns"
 printf 'APPL????' > "$CONTENTS_DIR/PkgInfo"
 
@@ -150,7 +182,8 @@ cat > "$CONTENTS_DIR/Info.plist" <<PLIST
   <key>CFBundleLocalizations</key>
   <array>
     <string>en</string>
-    <string>zh_CN</string>
+    <string>zh-Hans</string>
+    <string>zh-Hant</string>
   </array>
   <key>CFBundleDisplayName</key>
   <string>AppleStoreBox</string>
@@ -188,16 +221,20 @@ cat > "$CONTENTS_DIR/Info.plist" <<PLIST
   <key>LSMinimumSystemVersion</key>
   <string>15.0</string>
   <key>NSAppleEventsUsageDescription</key>
-  <string>AppleStoreBox optionally uses System Events only when you enable automatic confirmation of the local Screen Sharing 'Log in as yourself' sheet.</string>
+  <string>AppleStoreBox uses macOS Authorization Services only when you initialize isolation or manage hidden sandbox accounts.</string>
   <key>NSHighResolutionCapable</key>
   <true/>
 </dict>
 </plist>
 PLIST
 /usr/bin/plutil -lint "$CONTENTS_DIR/Info.plist"
+/usr/bin/plutil -lint "$RESOURCES_DIR/en.lproj/InfoPlist.strings"
+/usr/bin/plutil -lint "$RESOURCES_DIR/zh-Hans.lproj/InfoPlist.strings"
+/usr/bin/plutil -lint "$RESOURCES_DIR/zh-Hant.lproj/InfoPlist.strings"
 
 echo "==> [5/6] Signing embedded helpers & AppleStoreBox.app..."
 /usr/bin/codesign --force --sign - --identifier "dev.applestorebox.password-helper" "$INFRA_DIR/set-user-password"
+/usr/bin/codesign --force --sign - --identifier "dev.applestorebox.keychain-helper" "$INFRA_DIR/store-vnc-keychain"
 /usr/bin/codesign --force --sign - --identifier "dev.applestorebox.cli" "$HELPERS_DIR/applestorebox"
 /usr/bin/codesign \
   --force --sign - \

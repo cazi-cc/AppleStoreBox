@@ -81,12 +81,12 @@ final class StatusMenuController: NSObject, NSMenuDelegate {
         let anyLive = controller.config.profiles.contains { $0.isSandbox && controller.state(for: $0).isLive }
         guard anyLive != iconShowsLive else { return }
         iconShowsLive = anyLive
-        let image = NSImage(
-            systemSymbolName: anyLive ? "bag.fill" : "bag",
-            accessibilityDescription: "AppleStoreBox"
+        statusItem.button?.image = MenuImages.templateAsset(
+            anyLive ? "MenuBarActiveTemplate" : "MenuBarIdleTemplate",
+            fallbackSymbol: anyLive ? "bag.fill" : "bag",
+            size: 18,
+            description: "AppleStoreBox"
         )
-        image?.isTemplate = true
-        statusItem.button?.image = image
     }
 
     private func rebuild() {
@@ -109,6 +109,15 @@ final class StatusMenuController: NSObject, NSMenuDelegate {
                 action: #selector(setUpInfra)
             )
             item.subtitle = L10n.t("副号需要先初始化本机隔离环境", "Required before using secondary accounts")
+            menu.addItem(item)
+            menu.addItem(.separator())
+        } else if health.needsRuntimeUpdate {
+            let item = actionItem(
+                L10n.t("更新受保护的运行脚本…", "Update Protected Runtime…"),
+                symbol: "arrow.triangle.2.circlepath",
+                action: #selector(setUpInfra)
+            )
+            item.subtitle = L10n.t("应用最新零密码钥匙串与语言修复", "Apply latest Keychain & localization updates")
             menu.addItem(item)
             menu.addItem(.separator())
         }
@@ -141,7 +150,7 @@ final class StatusMenuController: NSObject, NSMenuDelegate {
             menu.addItem(.separator())
             for profile in live {
                 let item = actionItem(
-                    L10n.t("注销「\(profile.displayName)」释放内存", "Log Out \"\(profile.displayName)\""),
+                    L10n.t("注销「\(profile.localizedDisplayName)」释放内存", "Log Out \"\(profile.localizedDisplayName)\""),
                     symbol: "eject",
                     action: #selector(releaseAccount(_:))
                 )
@@ -155,6 +164,7 @@ final class StatusMenuController: NSObject, NSMenuDelegate {
 
         menu.addItem(.separator())
         let add = actionItem(L10n.t("添加副号…", "Add Account…"), symbol: "person.crop.circle.badge.plus", action: #selector(addAccount))
+        add.image = MenuImages.templateAsset("AddAccountTemplate", fallbackSymbol: "person.crop.circle.badge.plus", size: 16)
         add.isEnabled = !busy
         menu.addItem(add)
         let sync = actionItem(L10n.t("同步键鼠与外观", "Sync Input & Appearance"), symbol: "arrow.triangle.2.circlepath", action: #selector(syncPreferences))
@@ -179,7 +189,7 @@ final class StatusMenuController: NSObject, NSMenuDelegate {
         busy: Bool
     ) -> NSMenuItem {
         let item = NSMenuItem(
-            title: profile.displayName,
+            title: profile.localizedDisplayName,
             action: #selector(openAccount(_:)),
             keyEquivalent: index < 9 ? "\(index + 1)" : ""
         )
@@ -199,7 +209,7 @@ final class StatusMenuController: NSObject, NSMenuDelegate {
                 item.badge = NSMenuItemBadge(string: "\(Int(mb.rounded())) MB")
             }
         }
-        item.toolTip = profile.note.isEmpty ? nil : profile.note
+        item.toolTip = profile.localizedNote.isEmpty ? nil : profile.localizedNote
         return item
     }
 

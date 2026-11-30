@@ -160,6 +160,18 @@ private struct SyncSettingsPane: View {
     var body: some View {
         Form {
             Section {
+                Picker(L10n.t("虚拟窗口画质", "Window quality"), selection: displayQualityBinding) {
+                    ForEach(DisplayQuality.allCases) { quality in
+                        Text(quality.shortName).tag(quality)
+                    }
+                }
+                .pickerStyle(.segmented)
+                FormCaption(settings.displayQuality.descriptionText)
+            } header: {
+                Text(L10n.t("窗口显示", "Display"))
+            }
+
+            Section {
                 Toggle(isOn: binding(\.autoSyncHostPreferences)) {
                     Text(L10n.t("打开副号前自动同步", "Sync before opening an account"))
                     FormCaption(L10n.t(
@@ -196,15 +208,15 @@ private struct SyncSettingsPane: View {
                 Toggle(isOn: autoConfirmBinding) {
                     Text(L10n.t("自动确认「以本人身份登录」", "Auto-confirm \"Log in as yourself\""))
                     FormCaption(L10n.t(
-                        "打开副号窗口时自动点选登录方式，真正一键直入。需要辅助功能权限。",
-                        "Picks the sign-in option for you when an account window opens. Needs Accessibility access."
+                        "使用原生辅助功能 API 极速自动点选确认，跳过「以本人身份登录 → 连接」弹窗，真正点一下直达。",
+                        "Uses native Accessibility API to instantly confirm \"Log in as yourself → Connect\" for true one-click launch."
                     ))
                 }
                 LabeledContent {
                     HStack(spacing: 8) {
                         if !controller.health.accessibilityGranted {
                             Button(L10n.t("前往授权…", "Grant Access…")) {
-                                SelfLoginSheetConfirmer.requestAccessibilityPrompt()
+                                SelfLoginSheetConfirmer.openAccessibilitySettings()
                             }
                         }
                         Button(L10n.t("重新检测", "Check Again")) {
@@ -222,9 +234,19 @@ private struct SyncSettingsPane: View {
                     }
                 }
             } header: {
-                Text(L10n.t("登录确认", "Sign-In Confirmation"))
+                Text(L10n.t("一键直入", "One-Click Launch"))
             }
         }
+        .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
+            controller.refreshHealth()
+        }
+    }
+
+    private var displayQualityBinding: Binding<DisplayQuality> {
+        Binding(
+            get: { controller.config.settings.displayQuality },
+            set: { value in controller.updateSettings { $0.displayQuality = value } }
+        )
     }
 
     private var lastSyncText: String {
@@ -250,7 +272,7 @@ private struct SyncSettingsPane: View {
             get: { controller.config.settings.autoConfirmSelfLoginSheet },
             set: { value in
                 if value && !SelfLoginSheetConfirmer.hasAccessibilityPermission {
-                    SelfLoginSheetConfirmer.requestAccessibilityPrompt()
+                    SelfLoginSheetConfirmer.openAccessibilitySettings()
                 }
                 controller.updateSettings { $0.autoConfirmSelfLoginSheet = value }
                 controller.refreshHealth()
@@ -365,19 +387,27 @@ private struct SecuritySettingsPane: View {
                 Text(L10n.t("本机隔离环境", "Local Isolation"))
             } footer: {
                 FormCaption(L10n.t(
-                    "5900 端口只接受来自本机 127.0.0.1 的连接；AppleStoreBox 不保存任何 Apple ID 密码。",
-                    "Port 5900 only accepts connections from 127.0.0.1 on this Mac. AppleStoreBox never stores Apple ID passwords."
+                    "5900–5902 端口只接受来自本机 127.0.0.1 的连接；AppleStoreBox 不保存任何 Apple ID 密码。",
+                    "Ports 5900–5902 only accept connections from 127.0.0.1 on this Mac. AppleStoreBox never stores Apple ID passwords."
                 ))
             }
 
             Section {
                 LabeledContent {
-                    Button(health.isInfraReady ? L10n.t("重新部署", "Repair") : L10n.t("一键初始化", "Set Up")) {
+                    Button(
+                        health.needsRuntimeUpdate
+                            ? L10n.t("更新运行脚本", "Update Runtime")
+                            : (health.isInfraReady ? L10n.t("重新部署", "Repair") : L10n.t("一键初始化", "Set Up"))
+                    ) {
                         controller.installOrRepairInfra()
                     }
                     .disabled(controller.isBusyAdminAction)
                 } label: {
-                    Text(health.isInfraReady ? L10n.t("检查并修复", "Check & repair") : L10n.t("初始化", "Set up"))
+                    Text(
+                        health.needsRuntimeUpdate
+                            ? L10n.t("同步新版运行脚本", "Sync latest runtime")
+                            : (health.isInfraReady ? L10n.t("检查并修复", "Check & repair") : L10n.t("初始化", "Set up"))
+                    )
                     FormCaption(L10n.t("需要一次管理员授权。", "Needs one administrator approval."))
                 }
 

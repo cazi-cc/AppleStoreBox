@@ -9,6 +9,7 @@ struct MainWindowView: View {
     @State private var editingProfile: StoreProfile?
     @State private var pendingDelete: StoreProfile?
     @State private var showHealth = false
+    @State private var dismissedAccessibilityTip = false
 
     private var profiles: [StoreProfile] { controller.config.profiles }
     private var hasSandbox: Bool { profiles.contains(where: \.isSandbox) }
@@ -21,6 +22,28 @@ struct MainWindowView: View {
                     SetupCard(isBusy: controller.isBusyAdminAction) {
                         controller.installOrRepairInfra()
                     }
+                } else if controller.health.needsRuntimeUpdate {
+                    RuntimeUpdateCard(isBusy: controller.isBusyAdminAction) {
+                        controller.installOrRepairInfra()
+                    }
+                }
+
+                if hasSandbox
+                    && controller.health.isInfraReady
+                    && (!controller.config.settings.autoConfirmSelfLoginSheet || !controller.health.accessibilityGranted)
+                    && !dismissedAccessibilityTip {
+                    AccessibilityTipCard(
+                        needsPermission: !controller.health.accessibilityGranted,
+                        onGrant: {
+                            controller.updateSettings { $0.autoConfirmSelfLoginSheet = true }
+                            if !SelfLoginSheetConfirmer.hasAccessibilityPermission {
+                                SelfLoginSheetConfirmer.openAccessibilitySettings()
+                            }
+                            controller.refreshHealth()
+                        },
+                        onRefresh: { controller.refreshHealth() },
+                        onDismiss: { dismissedAccessibilityTip = true }
+                    )
                 }
 
                 header
@@ -85,8 +108,8 @@ struct MainWindowView: View {
             }
         } message: { profile in
             Text(L10n.t(
-                "「\(profile.displayName)」对应本机隐藏用户 \(profile.localUsername)。删除隐藏用户会清除其中的 Apple ID 登录状态，需要一次管理员授权；仅从列表移除则保留该用户，之后可重新添加。",
-                "\"\(profile.displayName)\" uses the hidden local user \(profile.localUsername). Deleting the user also removes its Apple ID sign-in and needs administrator approval; removing from the list keeps the user so you can add it back later."
+                "「\(profile.localizedDisplayName)」对应本机隐藏用户 \(profile.localUsername)。删除隐藏用户会清除其中的 Apple ID 登录状态，需要一次管理员授权；仅从列表移除则保留该用户，之后可重新添加。",
+                "\"\(profile.localizedDisplayName)\" uses the hidden local user \(profile.localUsername). Deleting the user also removes its Apple ID sign-in and needs administrator approval; removing from the list keeps the user so you can add it back later."
             ))
         }
         .task(id: profiles.contains { controller.state(for: $0).isLive }) {
@@ -97,6 +120,9 @@ struct MainWindowView: View {
                 if Task.isCancelled { break }
                 controller.refreshHealth()
             }
+        }
+        .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
+            controller.refreshHealth()
         }
         .onAppear {
             controller.reloadFromDisk()
@@ -151,7 +177,11 @@ struct MainWindowView: View {
             Button {
                 ui.showAddSheet = true
             } label: {
-                Label(L10n.t("添加副号", "Add Account"), systemImage: "plus")
+                Label {
+                    Text(L10n.t("添加副号", "Add Account"))
+                } icon: {
+                    TemplateIcon(name: "AddAccountTemplate", fallbackSymbol: "plus", size: 16)
+                }
             }
             .help(L10n.t("添加一个新的 App Store 副号", "Add another App Store account"))
             .disabled(controller.isBusyAdminAction)
@@ -173,13 +203,17 @@ private struct HealthPill: View {
     let action: () -> Void
 
     var body: some View {
-        let ready = health.isInfraReady
+        let ready = health.isInfraReady && health.runtimeScriptsUpToDate
+        let needsUpdate = health.needsRuntimeUpdate
         let color: Color = ready ? .green : .orange
+        let title: String = ready
+            ? L10n.t("隔离环境正常", "Isolation Ready")
+            : (needsUpdate ? L10n.t("可更新脚本", "Update Available") : L10n.t("需要初始化", "Setup Needed"))
         Button(action: action) {
             HStack(spacing: 6) {
                 Image(systemName: ready ? "lock.shield.fill" : "exclamationmark.shield.fill")
                     .foregroundStyle(color)
-                Text(ready ? L10n.t("隔离环境正常", "Isolation Ready") : L10n.t("需要初始化", "Setup Needed"))
+                Text(title)
                     .font(.callout.weight(.medium))
                 Image(systemName: "chevron.down")
                     .font(.caption2.weight(.semibold))
@@ -225,7 +259,11 @@ private struct HealthPopover: View {
             HStack {
                 Button(L10n.t("安全设置…", "Security Settings…"), action: onOpenSecurity)
                 Spacer()
-                Button(health.isInfraReady ? L10n.t("重新部署", "Repair") : L10n.t("一键初始化", "Set Up")) {
+                Button(
+                    health.needsRuntimeUpdate
+                        ? L10n.t("更新运行脚本", "Update Runtime")
+                        : (health.isInfraReady ? L10n.t("重新部署", "Repair") : L10n.t("一键初始化", "Set Up"))
+                ) {
                     controller.installOrRepairInfra()
                 }
                 .buttonStyle(.borderedProminent)
@@ -238,6 +276,104 @@ private struct HealthPopover: View {
 }
 
 // MARK: - Onboarding cards
+
+private struct RuntimeUpdateCard: View {
+    let isBusy: Bool
+    let onUpdate: () -> Void
+
+    var body: some View {
+        let shape = RoundedRectangle(cornerRadius: 14, style: .continuous)
+        HStack(alignment: .center, spacing: 14) {
+            Image(systemName: "arrow.triangle.2.circlepath.circle.fill")
+                .font(.system(size: 26))
+                .foregroundStyle(.orange)
+                .frame(width: 32)
+
+            VStack(alignment: .leading, spacing: 3) {
+                Text(L10n.t("受保护的运行脚本有新版本", "Protected runtime update available"))
+                    .font(.headline)
+                Text(L10n.t(
+                    "更新后将启用零密码自动钥匙串写入、全语言弹窗适配与 5900–5902 仅回环锁，已有副号与登录状态完全保留。",
+                    "Applies zero-password Keychain setup, full language adaptation, and 5900–5902 loopback locking. Existing accounts stay intact."
+                ))
+                .font(.callout)
+                .foregroundStyle(.secondary)
+                .fixedSize(horizontal: false, vertical: true)
+            }
+
+            Spacer(minLength: 8)
+
+            Button(action: onUpdate) {
+                Text(isBusy ? L10n.t("正在更新…", "Updating…") : L10n.t("一键更新", "Update"))
+            }
+            .buttonStyle(.borderedProminent)
+            .disabled(isBusy)
+        }
+        .padding(16)
+        .background(shape.fill(Color.orange.opacity(0.08)))
+        .overlay(shape.strokeBorder(Color.orange.opacity(0.28), lineWidth: 1))
+    }
+}
+
+private struct AccessibilityTipCard: View {
+    let needsPermission: Bool
+    let onGrant: () -> Void
+    let onRefresh: () -> Void
+    let onDismiss: () -> Void
+
+    var body: some View {
+        let shape = RoundedRectangle(cornerRadius: 12, style: .continuous)
+        HStack(alignment: .center, spacing: 12) {
+            Image(systemName: "bolt.circle.fill")
+                .font(.system(size: 22))
+                .foregroundStyle(.tint)
+
+            VStack(alignment: .leading, spacing: 2) {
+                Text(L10n.t("开启真正「点一下直达」", "Enable true one-click launch"))
+                    .font(.callout.weight(.semibold))
+                Text(needsPermission
+                     ? L10n.t(
+                        "授予辅助功能权限后，将自动跳过系统的「以本人身份登录 → 连接」确认窗口，无需每次再点一次。",
+                        "Grant Accessibility access to automatically confirm macOS's \"Log in as yourself → Connect\" dialog on every launch."
+                     )
+                     : L10n.t(
+                        "辅助功能已就绪，点击启用即可自动跳过「以本人身份登录 → 连接」确认窗口。",
+                        "Accessibility is ready — enable auto-confirm to skip \"Log in as yourself → Connect\" automatically."
+                     ))
+                .font(.caption)
+                .foregroundStyle(.secondary)
+                .fixedSize(horizontal: false, vertical: true)
+            }
+
+            Spacer(minLength: 8)
+
+            HStack(spacing: 6) {
+                Button(needsPermission ? L10n.t("前往授权…", "Grant Access…") : L10n.t("立即开启", "Enable"), action: onGrant)
+                    .buttonStyle(.borderedProminent)
+                    .controlSize(.small)
+                if needsPermission {
+                    Button(action: onRefresh) {
+                        Image(systemName: "arrow.clockwise")
+                    }
+                    .buttonStyle(.bordered)
+                    .controlSize(.small)
+                    .help(L10n.t("重新检测权限", "Re-check permission"))
+                }
+                Button(action: onDismiss) {
+                    Image(systemName: "xmark")
+                        .font(.caption.weight(.semibold))
+                        .foregroundStyle(.secondary)
+                }
+                .buttonStyle(.plain)
+                .help(L10n.t("暂时隐藏", "Dismiss"))
+            }
+        }
+        .padding(.horizontal, 14)
+        .padding(.vertical, 11)
+        .background(shape.fill(Color.accentColor.opacity(0.07)))
+        .overlay(shape.strokeBorder(Color.accentColor.opacity(0.2), lineWidth: 1))
+    }
+}
 
 private struct SetupCard: View {
     let isBusy: Bool
@@ -265,8 +401,8 @@ private struct SetupCard: View {
                 }
 
                 VStack(alignment: .leading, spacing: 5) {
-                    bullet(L10n.t("启用屏幕共享，并锁定为仅 127.0.0.1 可访问", "Turn on Screen Sharing, locked to 127.0.0.1"))
-                    bullet(L10n.t("安装受保护的运行脚本与开机自动恢复", "Install the protected runtime and restore-at-startup daemon"))
+                    bullet(L10n.t("启用屏幕共享，并锁定为仅 127.0.0.1 可访问（5900–5902）", "Turn on Screen Sharing, locked to 127.0.0.1 (ports 5900–5902)"))
+                    bullet(L10n.t("安装受保护的运行脚本、钥匙串助手与开机自动恢复", "Install the protected runtime, Keychain helper, and startup daemon"))
                     bullet(L10n.t("安装 applestorebox 命令行入口", "Install the applestorebox command"))
                 }
 

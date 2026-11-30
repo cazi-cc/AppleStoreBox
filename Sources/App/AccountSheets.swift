@@ -221,8 +221,8 @@ struct AddAccountSheet: View {
 
             Section(L10n.t("创建之后", "What happens next")) {
                 NumberedStep(number: 1, text: L10n.t(
-                    "系统请求一次管理员授权，并请你为这个隐藏用户设置一个本地窗口密码。",
-                    "macOS asks for administrator approval and a local window password for the hidden user."
+                    "系统仅请求一次管理员授权，自动生成随机窗口密码并写入本机钥匙串，全程无需手动设密或输密。",
+                    "macOS asks once for administrator approval, then auto-generates a strong window password and saves it to Keychain — no password typing needed."
                 ))
                 NumberedStep(number: 2, text: L10n.t(
                     "点卡片上的「订阅管理」，在弹出的窗口中登录一次这个 Apple ID。",
@@ -290,10 +290,10 @@ struct EditAccountSheet: View {
     init(profile: StoreProfile, controller: AppleStoreBoxController) {
         self.profile = profile
         self.controller = controller
-        _displayName = State(initialValue: profile.displayName)
+        _displayName = State(initialValue: profile.localizedDisplayName)
         _regionCode = State(initialValue: profile.regionCode)
         _regionName = State(initialValue: profile.regionName)
-        _note = State(initialValue: profile.note)
+        _note = State(initialValue: profile.localizedNote)
     }
 
     private var preview: StoreProfile {

@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" role="img" aria-labelledby="title">
+  <title id="title">AppleStoreBox · 打开商店</title>
+  <g fill="none" stroke="#000" stroke-width="2.05" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M8.25 8.65V6.55a3.75 3.75 0 0 1 7.5 0v2.1"/>
+    <path d="M5.85 8.65h12.3a1.6 1.6 0 0 1 1.59 1.41l1.13 9.58a1.6 1.6 0 0 1-1.59 1.79H4.72a1.6 1.6 0 0 1-1.59-1.79l1.13-9.58a1.6 1.6 0 0 1 1.59-1.41Z"/>
+  </g>
+</svg>

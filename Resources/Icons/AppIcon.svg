@@ -1,0 +1,64 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 1024 1024" role="img" aria-labelledby="title">
+  <title id="title">AppleStoreBox · 商店切换</title>
+  <defs>
+    <path id="tile" d="M295 80H729C878 80 944 146 944 295V729C944 878 878 944 729 944H295C146 944 80 878 80 729V295C80 146 146 80 295 80Z"/>
+    <linearGradient id="base" x1=".16" y1="0" x2=".82" y2="1">
+      <stop stop-color="#246FD9"/>
+      <stop offset=".57" stop-color="#143EAD"/>
+      <stop offset="1" stop-color="#151E68"/>
+    </linearGradient>
+    <radialGradient id="light" cx=".29" cy=".14" r=".78">
+      <stop stop-color="#69C9FF" stop-opacity=".56"/>
+      <stop offset="1" stop-color="#347DFF" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="rim" x2=".25" y2="1">
+      <stop stop-color="#B2E9FF" stop-opacity=".62"/>
+      <stop offset=".56" stop-color="#458AF4" stop-opacity=".13"/>
+      <stop offset="1" stop-color="#060D44" stop-opacity=".65"/>
+    </linearGradient>
+    <linearGradient id="porcelain" x1=".12" y1=".05" x2=".8" y2="1">
+      <stop stop-color="#FFFFFF"/>
+      <stop offset=".58" stop-color="#EFF6FF"/>
+      <stop offset="1" stop-color="#A8C7F5"/>
+    </linearGradient>
+    <linearGradient id="gusset" x2="1" y2=".58">
+      <stop stop-color="#C4DAFB"/>
+      <stop offset="1" stop-color="#759BE0"/>
+    </linearGradient>
+    <path id="bag" d="M335 385H648Q677 385 680 414L704 691Q710 754 650 754H330Q270 754 277 691L302 414Q305 385 335 385Z"/>
+    <path id="bag-silhouette" d="M335 385H690Q719 385 722 419L750 695Q756 754 694 754H330Q270 754 277 691L302 414Q305 385 335 385Z"/>
+  </defs>
+
+  <g fill="none" stroke="#121B53">
+    <g opacity=".024"><use href="#tile" y="12" stroke-width="58" /></g>
+    <g opacity=".034"><use href="#tile" y="12" stroke-width="44" /></g>
+    <g opacity=".048"><use href="#tile" y="12" stroke-width="30" /></g>
+    <g opacity=".071"><use href="#tile" y="12" stroke-width="17" /></g>
+    <g opacity=".092"><use href="#tile" y="12" stroke-width="7" /></g>
+  </g>
+  <use href="#tile" fill="url(#base)"/>
+  <use href="#tile" fill="url(#light)"/>
+  <use href="#tile" fill="none" stroke="url(#rim)" stroke-width="5"/>
+
+  <g transform="translate(0 19)" fill="none" stroke="#04144C" stroke-linejoin="round">
+    <g opacity=".046"><use href="#bag-silhouette" stroke-width="62" /></g>
+    <g opacity=".063"><use href="#bag-silhouette" stroke-width="46" /></g>
+    <g opacity=".085"><use href="#bag-silhouette" stroke-width="31" /></g>
+    <g opacity=".13"><use href="#bag-silhouette" stroke-width="17" /></g>
+    <g opacity=".15"><use href="#bag-silhouette" fill="#04144C" fill-opacity=".17" stroke-width="5" /></g>
+  </g>
+
+  <path d="M402 403V339a92 92 0 0 1 184 0v64" fill="none" stroke="#A5CBF9" stroke-width="42" stroke-linecap="round"/>
+  <path d="M398 400V339a92 92 0 0 1 184 0v61" fill="none" stroke="url(#porcelain)" stroke-width="34" stroke-linecap="round"/>
+  <path d="M639 385H690Q719 385 722 419L750 695Q756 754 694 754H637Z" fill="url(#gusset)"/>
+  <path d="M690 396 723 697Q726 727 700 746" fill="none" stroke="#DBEAFF" stroke-opacity=".57" stroke-width="5" stroke-linecap="round"/>
+  <use href="#bag" fill="url(#porcelain)"/>
+  <path d="M319 422q2-20 25-20h296" fill="none" stroke="#FFFFFF" stroke-opacity=".84" stroke-width="5" stroke-linecap="round"/>
+  <path d="M398 392v25m184-25v25" fill="none" stroke="#8CAEE5" stroke-width="20" stroke-linecap="round"/>
+  <path d="M398 388v26m184-26v26" fill="none" stroke="#FFFFFF" stroke-width="13" stroke-linecap="round"/>
+
+  <g fill="none" stroke-width="34" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M391 522H590m-52-52 52 52-52 52" stroke="#204DA9"/>
+    <path d="M590 627H391m52-52-52 52 52 52" stroke="#B8441F"/>
+  </g>
+</svg>

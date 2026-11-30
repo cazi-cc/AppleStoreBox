@@ -21,7 +21,7 @@ struct AccountCard: View {
             ProfileTile(profile: profile, size: 46)
 
             VStack(alignment: .leading, spacing: 4) {
-                Text(profile.displayName)
+                Text(profile.localizedDisplayName)
                     .font(.headline)
                     .lineLimit(1)
                 HStack(spacing: 7) {
@@ -31,12 +31,12 @@ struct AccountCard: View {
                         .foregroundStyle(.secondary)
                         .lineLimit(1)
                 }
-                if !profile.note.isEmpty {
-                    Text(profile.note)
+                if !profile.localizedNote.isEmpty {
+                    Text(profile.localizedNote)
                         .font(.caption)
                         .foregroundStyle(.tertiary)
                         .lineLimit(1)
-                        .help(profile.note)
+                        .help(profile.localizedNote)
                 }
             }
 
@@ -63,7 +63,7 @@ struct AccountCard: View {
         }
         .contextMenu { menuItems }
         .accessibilityElement(children: .contain)
-        .accessibilityLabel(profile.displayName)
+        .accessibilityLabel(profile.localizedDisplayName)
     }
 
     private var highlight: Color? {
@@ -109,7 +109,11 @@ struct AccountCard: View {
         let button = Button {
             onOpen(target)
         } label: {
-            Label(target.shortName, systemImage: target.symbol)
+            Label {
+                Text(target.shortName)
+            } icon: {
+                TemplateIcon(name: target.templateIconName, fallbackSymbol: target.symbol, size: 15)
+            }
         }
         .disabled(isBusy)
         .help(target.actionTitle)
@@ -126,14 +130,22 @@ struct AccountCard: View {
         Button {
             onOpen(.subscriptions)
         } label: {
-            Label(LaunchTarget.subscriptions.actionTitle, systemImage: LaunchTarget.subscriptions.symbol)
+            Label {
+                Text(LaunchTarget.subscriptions.actionTitle)
+            } icon: {
+                TemplateIcon(name: LaunchTarget.subscriptions.templateIconName, fallbackSymbol: LaunchTarget.subscriptions.symbol, size: 15)
+            }
         }
         .disabled(isBusy)
 
         Button {
             onOpen(.store)
         } label: {
-            Label(LaunchTarget.store.actionTitle, systemImage: LaunchTarget.store.symbol)
+            Label {
+                Text(LaunchTarget.store.actionTitle)
+            } icon: {
+                TemplateIcon(name: LaunchTarget.store.templateIconName, fallbackSymbol: LaunchTarget.store.symbol, size: 15)
+            }
         }
         .disabled(isBusy)
 
