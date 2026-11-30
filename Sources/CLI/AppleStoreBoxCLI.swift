@@ -384,14 +384,50 @@ struct AppleStoreBoxCLIMain {
                 exit(1)
             }
             let port = AppleStoreBoxConfigStore.nextAvailablePort(in: config.profiles)
-
-            let (code, output) = runAdmin(
-                prompt: L10n.t(
-                    "AppleStoreBox：创建隐藏极简副号 \(username)（\(displayName)）并自动配置本机钥匙串",
-                    "AppleStoreBox: Create hidden sandbox user \(username) (\(displayName)) and configure loopback Keychain"
-                ),
-                args: ["add-user", username, displayName, String(port), L10n.languageCode]
+            guard AppleStoreBoxPaths.areInstalledRuntimeScriptsUpToDate() else {
+                fputs(L10n.t(
+                    "检测到受保护的运行脚本有新版本，请先运行 `applestorebox init` 更新后再添加副号。\n",
+                    "Protected runtime scripts need updating first. Run `applestorebox init` before adding an account.\n"
+                ), stderr)
+                exit(1)
+            }
+            let serverKey = "127.0.0.1:\(port)"
+            let generatedPassword = SandboxCredentialHelper.generateRandomPassword()
+            let storedInKeychain = SandboxCredentialHelper.storeInLoginKeychain(
+                server: serverKey,
+                username: username,
+                label: "AppleStoreBox (\(displayName))",
+                password: generatedPassword
             )
+
+            let prompt = L10n.t(
+                "AppleStoreBox：创建隐藏极简副号 \(username)（\(displayName)）并自动配置本机钥匙串",
+                "AppleStoreBox: Create hidden sandbox user \(username) (\(displayName)) and configure loopback Keychain"
+            )
+
+            let code: Int32
+            let output: String
+            if storedInKeychain {
+                do {
+                    (code, output) = try SandboxCredentialHelper.withEphemeralPasswordFile(generatedPassword) { pwURL in
+                        runAdmin(
+                            prompt: prompt,
+                            args: ["add-user", username, displayName, "--password-file", pwURL.path, L10n.languageCode]
+                        )
+                    }
+                } catch {
+                    code = 1
+                    output = error.localizedDescription
+                }
+                if code != 0 {
+                    SandboxCredentialHelper.deleteFromLoginKeychain(server: serverKey, username: username)
+                }
+            } else {
+                (code, output) = runAdmin(
+                    prompt: prompt,
+                    args: ["add-user", username, displayName, L10n.languageCode]
+                )
+            }
             if code != 0 {
                 if isAdminCancelled(code, output) {
                     fputs(L10n.t("已取消新增副号。\n", "Add account cancelled.\n"), stderr)
@@ -447,7 +483,7 @@ struct AppleStoreBoxCLIMain {
                         "AppleStoreBox：删除本机隐藏沙盒副号 \(profile.localUsername)",
                         "AppleStoreBox: Delete hidden sandbox user \(profile.localUsername)"
                     ),
-                    args: ["remove-user", profile.localUsername, String(profile.relayPort), L10n.languageCode]
+                    args: ["remove-user", profile.localUsername, L10n.languageCode]
                 )
                 if code != 0 {
                     if isAdminCancelled(code, output) {
@@ -457,6 +493,10 @@ struct AppleStoreBoxCLIMain {
                     }
                     exit(1)
                 }
+                SandboxCredentialHelper.deleteFromLoginKeychain(
+                    server: "127.0.0.1:\(profile.relayPort)",
+                    username: profile.localUsername
+                )
             }
             config.profiles.removeAll { $0.id == profile.id }
             try? store.save(config)
@@ -477,6 +517,12 @@ struct AppleStoreBoxCLIMain {
                     fputs("\(output)\n", stderr)
                 }
                 exit(1)
+            }
+            for p in config.profiles where p.isSandbox {
+                SandboxCredentialHelper.deleteFromLoginKeychain(
+                    server: "127.0.0.1:\(p.relayPort)",
+                    username: p.localUsername
+                )
             }
             config.profiles.removeAll { $0.isSandbox }
             try? store.save(config)

@@ -10,7 +10,7 @@ AppleStoreBox 遵循**最小权限原则**、**零 Apple ID 凭据接触**与**�
 
 - AppleStoreBox **从不索取、读取、缓存或保存**你的 Apple ID 账号或密码。
 - 每个地区的 Apple ID 均在独立的标准 macOS 本地用户（`applestorebox_*`）内的官方 `App Store.app` 中原生登录，完全由苹果系统自身的钥匙串与 `amsaccountsd` / `accountsd` 托管。
-- 创建隐藏副号时，由 `applestorebox-admin.sh` 在内存中通过 `openssl rand` 自动生成 28 位高强度随机本机窗口密码，仅经标准输入管道分别传给 Apple `OpenDirectory` API（`ODRecord.changePassword`）与钥匙串助手 `store-vnc-keychain`（直接写入当前用户登录钥匙串并仅授权系统 `/System/Applications/Utilities/Screen Sharing.app` 读取），**绝不出现在命令行参数（`argv`）、文件、环境变量或日志中**；仅当钥匙串锁定无法写入时才降级到系统原生隐藏密码框。
+- 创建隐藏副号时，由当前登录用户的 `AppleStoreBox` 进程在内存中通过 `SecRandomCopyBytes` 自动生成 28 位高强度随机本机窗口密码，原生存入当前用户登录钥匙串并仅授权系统 `/System/Applications/Utilities/Screen Sharing.app` 读取，随后通过用户私有 `0700` 临时目录内的一次性 `0600` 防软链文件（`O_CREAT|O_EXCL|O_NOFOLLOW`）移交 root `set-user-password`（Apple `OpenDirectory` `ODRecord.changePassword`）并由双端立即覆零删除；密码**绝不出现在命令行参数（`argv`）、环境变量、日志或持久文件中**。
 
 ## 2. 网络隔离（5900–5902 端口仅限本机回环）
 
@@ -58,7 +58,7 @@ AppleStoreBox is designed around **minimal privilege**, **zero Apple ID credenti
 
 - AppleStoreBox **never** asks for, reads, caches, or stores your Apple ID email or password.
 - Each regional Apple ID is signed in natively inside Apple's own `App Store.app` running under an isolated standard macOS user account (`applestorebox_*`), using Apple's native Keychain and `amsaccountsd`/`accountsd` session storage.
-- Local sandbox window passwords are auto-generated in memory (`openssl rand`, 28 random characters) and passed solely via stdin pipes to Apple's `OpenDirectory` API (`ODRecord.changePassword`) and `store-vnc-keychain` (which stores the credential directly in your macOS login Keychain with ACL trusting only Apple's `/System/Applications/Utilities/Screen Sharing.app`). Secrets never touch command-line arguments (`argv`), files, environment variables, or logs.
+- Local sandbox window passwords are auto-generated in memory (`SecRandomCopyBytes`, 28 random characters) inside the logged-in user's native Aqua session, stored directly in the user's login Keychain with ACL trusting only Apple's `/System/Applications/Utilities/Screen Sharing.app`, and transferred to root `set-user-password` (`OpenDirectory` `ODRecord.changePassword`) via an atomic `0600` non-symlink ephemeral file (`O_CREAT|O_EXCL|O_NOFOLLOW`) in the user's private `0700` temp directory that is immediately zero-wiped and unlinked by both sides. Secrets never touch command-line arguments (`argv`), environment variables, logs, or persistent files.
 
 ## 2. Network Isolation (Ports 5900–5902 Loopback Lock)
 

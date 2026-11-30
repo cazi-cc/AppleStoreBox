@@ -4,6 +4,14 @@
 
 [简体中文](#zh-cn) | [English](#english)
 
+## v1.2.2 (2026-11-30)
+
+### 关键修复（新增副号 100% 稳定零密码写入钥匙串）
+- **修复新增副号直接提示「已取消新增副号」且创建失败的问题**：
+  - 根因：旧版 `applestorebox-admin.sh` 在 root 权限下嵌套 `launchctl asuser` + `sudo -H -u` 访问当前用户钥匙串与弹窗，导致 macOS Mach 会话上下文被重置并被误判为取消；
+  - 新方案：彻底移除特权脚本内的 `sudo` 调用，改由 `AppleStoreBox.app` / CLI 在当前用户原生 Aqua 会话中直接通过 `SecRandomCopyBytes` 生成 28 位随机窗口密码并原生写入登录钥匙串（预授权 `Screen Sharing.app`），再经用户私有 `0700` 临时目录内 `0600` 防软链一次性文件传递给 root 设置 `OpenDirectory` 密码，两端即刻覆零删除；
+  - 同步优化回退弹窗仅对真正的 `-128` 取消返回取消状态，其余错误如实提示，并新增运行脚本版本不一致时的前置更新提示。
+
 ## v1.2.1 (2026-11-30)
 
 ### 界面细节优化
@@ -61,6 +69,14 @@
 # Changelog
 
 [简体中文](#zh-cn) | [English](#english)
+
+## v1.2.2 (2026-11-30)
+
+### Critical Fix (Reliable Zero-Password Keychain Account Creation)
+- **Fixed adding a new sandbox account immediately reporting "Add account cancelled" without creating the user**:
+  - Root cause: invoking `sudo -H -u` inside `launchctl asuser` from root reset macOS's Mach bootstrap session, causing Keychain storage and the fallback dialog to fail and be misclassified as user cancellation.
+  - Fix: eliminated all `sudo` calls from `applestorebox-admin.sh`; `AppleStoreBox.app` and the CLI now generate the 28-char CSPRNG password (`SecRandomCopyBytes`) and store it directly into the logged-in user's Aqua login Keychain (pre-trusted for `Screen Sharing.app`), then transfer it to root via an atomic `O_CREAT|O_EXCL|O_NOFOLLOW` `0600` ephemeral file in the user's private `0700` temp dir that is zero-wiped and unlinked immediately by both sides.
+  - Fallback dialogs now surface real errors cleanly instead of masking them as cancellation, and adding an account checks that installed root runtime scripts are up to date first.
 
 ## v1.2.1 (2026-11-30)
 

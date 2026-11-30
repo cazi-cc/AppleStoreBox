@@ -195,7 +195,22 @@ struct AppleStoreBoxTests {
                 }
             }
 
-            print("ALL APPLESTOREBOX UNIT TESTS PASSED (4 suites, lang=\(L10n.languageCode)).")
+            // 5. SandboxCredentialHelper CSPRNG & atomic 0600 ephemeral password file lifecycle
+            let pw1 = SandboxCredentialHelper.generateRandomPassword()
+            let pw2 = SandboxCredentialHelper.generateRandomPassword()
+            check(pw1.count == 28 && pw2.count == 28 && pw1 != pw2, "random password generation failed")
+            var capturedPath = ""
+            let readBack = try SandboxCredentialHelper.withEphemeralPasswordFile(pw1) { url -> String in
+                capturedPath = url.path
+                let attrs = try FileManager.default.attributesOfItem(atPath: url.path)
+                let perms = (attrs[.posixPermissions] as? NSNumber)?.intValue ?? 0
+                check(perms == 0o600, "ephemeral password file must be 0600, got \(String(perms, radix: 8))")
+                return try String(contentsOf: url, encoding: .utf8)
+            }
+            check(readBack == pw1, "ephemeral password file content mismatch")
+            check(!FileManager.default.fileExists(atPath: capturedPath), "ephemeral password file must be deleted on exit")
+
+            print("ALL APPLESTOREBOX UNIT TESTS PASSED (5 suites, lang=\(L10n.languageCode)).")
         } catch {
             fputs("UNEXPECTED TEST ERROR: \(error)\n", stderr)
             exit(1)
@@ -209,11 +224,13 @@ swiftc \
   -sdk "$SDK_PATH" \
   -framework AppKit \
   -framework Network \
+  -framework Security \
   -framework ApplicationServices \
   "$PROJECT_DIR/Sources/Shared/L10n.swift" \
   "$PROJECT_DIR/Sources/Shared/AppleStoreBoxModels.swift" \
   "$PROJECT_DIR/Sources/Shared/AppleStoreBoxConfigStore.swift" \
   "$PROJECT_DIR/Sources/Shared/HostPreferenceSync.swift" \
+  "$PROJECT_DIR/Sources/Shared/SandboxCredentialHelper.swift" \
   "$PROJECT_DIR/Sources/Shared/SelfLoginSheetConfirmer.swift" \
   "$TEST_DIR/TestMain.swift" \
   -o "$TEST_DIR/applestorebox-tests"

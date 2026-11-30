@@ -53,8 +53,8 @@ if [[ -z "$SDK_PATH" ]]; then
   fi
 fi
 
-VERSION="1.2.1"
-BUILD_NUM="4"
+VERSION="1.2.2"
+BUILD_NUM="5"
 BUNDLE_ID="dev.applestorebox.app"
 CLI_DIR="$HOME/.local/bin"
 
@@ -85,12 +85,14 @@ swiftc \
   -framework SwiftUI \
   -framework AppKit \
   -framework Network \
+  -framework Security \
   -framework ApplicationServices \
   "$PROJECT_DIR/Sources/Shared/L10n.swift" \
   "$PROJECT_DIR/Sources/Shared/AppleStoreBoxModels.swift" \
   "$PROJECT_DIR/Sources/Shared/AppleStoreBoxConfigStore.swift" \
   "$PROJECT_DIR/Sources/Shared/HostPreferenceSync.swift" \
   "$PROJECT_DIR/Sources/Shared/LoopbackRelay.swift" \
+  "$PROJECT_DIR/Sources/Shared/SandboxCredentialHelper.swift" \
   "$PROJECT_DIR/Sources/Shared/SelfLoginSheetConfirmer.swift" \
   "$PROJECT_DIR/Sources/App/AppleStoreBoxController.swift" \
   "$PROJECT_DIR/Sources/App/UIComponents.swift" \
@@ -109,12 +111,14 @@ swiftc \
   -sdk "$SDK_PATH" \
   -framework AppKit \
   -framework Network \
+  -framework Security \
   -framework ApplicationServices \
   "$PROJECT_DIR/Sources/Shared/L10n.swift" \
   "$PROJECT_DIR/Sources/Shared/AppleStoreBoxModels.swift" \
   "$PROJECT_DIR/Sources/Shared/AppleStoreBoxConfigStore.swift" \
   "$PROJECT_DIR/Sources/Shared/HostPreferenceSync.swift" \
   "$PROJECT_DIR/Sources/Shared/LoopbackRelay.swift" \
+  "$PROJECT_DIR/Sources/Shared/SandboxCredentialHelper.swift" \
   "$PROJECT_DIR/Sources/Shared/SelfLoginSheetConfirmer.swift" \
   "$PROJECT_DIR/Sources/CLI/AppleStoreBoxCLI.swift" \
   -o "$HELPERS_DIR/applestorebox"

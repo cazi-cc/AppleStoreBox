@@ -25,6 +25,17 @@ console_uid() {
   stat -f '%u' /dev/console 2>/dev/null || true
 }
 
+user_home_dir() {
+  local user="$1"
+  local home
+  home="$(dscl . -read "/Users/$user" NFSHomeDirectory 2>/dev/null | awk '{print $2}' || true)"
+  if [[ -n "$home" ]]; then
+    printf '%s' "$home"
+  else
+    printf '/Users/%s' "$user"
+  fi
+}
+
 resolve_lang() {
   local explicit="${1:-}"
   if [[ "$explicit" == zh* || "$explicit" == ZH* ]]; then
@@ -35,11 +46,16 @@ resolve_lang() {
     printf 'en'
     return
   fi
-  local host_user detected
+  # Read the console user's real GlobalPreferences directly as root (no sudo needed)
+  local host_user home plist detected
   host_user="$(console_user)"
   detected=""
   if [[ -n "$host_user" && "$host_user" != "root" ]]; then
-    detected="$(/usr/bin/sudo -H -u "$host_user" /usr/bin/defaults read -g AppleLanguages 2>/dev/null | sed -n '2{s/[" ,]//g;p;}' || true)"
+    home="$(user_home_dir "$host_user")"
+    plist="$home/Library/Preferences/.GlobalPreferences.plist"
+    if [[ -f "$plist" ]]; then
+      detected="$(/usr/bin/plutil -extract AppleLanguages.0 raw "$plist" 2>/dev/null || true)"
+    fi
   fi
   if [[ "$detected" == zh* || "$detected" == ZH* ]]; then
     printf 'zh'
@@ -67,14 +83,11 @@ validate_sandbox_username() {
   fi
 }
 
-user_home_dir() {
-  local user="$1"
-  local home
-  home="$(dscl . -read "/Users/$user" NFSHomeDirectory 2>/dev/null | awk '{print $2}' || true)"
-  if [[ -n "$home" ]]; then
-    printf '%s' "$home"
-  else
-    printf '/Users/%s' "$user"
+wipe_file() {
+  local path="$1"
+  if [[ -n "$path" && -f "$path" && ! -L "$path" ]]; then
+    dd if=/dev/zero of="$path" bs=64 count=1 conv=notrunc >/dev/null 2>&1 || true
+    rm -f "$path" || true
   fi
 }
 
@@ -203,38 +216,28 @@ PLIST
 
 prompt_password_interactive() {
   local host_uid="$1"
-  local host_user="$2"
-  local username="$3"
-  local fullname="$4"
-  local lang="$5"
+  local username="$2"
+  local fullname="$3"
+  local lang="$4"
 
-  /bin/launchctl asuser "$host_uid" /usr/bin/sudo -H -u "$host_user" /usr/bin/osascript - "$username" "$fullname" "$lang" <<'OSA'
+  # Note: invoke osascript directly inside `launchctl asuser "$host_uid"` (never wrap in `sudo`,
+  # which resets macOS Mach bootstrap context and breaks WindowServer access).
+  /bin/launchctl asuser "$host_uid" /usr/bin/osascript - "$username" "$fullname" "$lang" <<'OSA'
 on run argv
     set u to item 1 of argv
     set f to item 2 of argv
     set lang to item 3 of argv
     if lang starts with "zh" then
-        set promptMsg to "未能自动写入本机钥匙串，请为隐藏副号「" & f & "」（" & u & "）设置一个本机窗口密码：" & return & return & "• 仅用于首次打开本机虚拟窗口时勾选“记住密码”，之后永久免输" & return & "• 与 Apple ID 密码无关，不会写入日志或文件"
+        set promptMsg to "请为新增的隐藏副号「" & f & "」（" & u & "）设置一个本机窗口密码：" & return & return & "• 仅用于首次打开本机虚拟窗口时勾选“记住密码”，之后永久免输" & return & "• 与 Apple ID 密码无关，不会写入日志或文件"
         set dlgTitle to "AppleStoreBox 新增副号"
         return text returned of (display dialog promptMsg with title dlgTitle default answer "" with hidden answer buttons {"取消", "确定"} default button "确定" cancel button "取消")
     else
-        set promptMsg to "Could not save to your Keychain automatically. Set a local macOS window password for hidden sandbox account \"" & f & "\" (" & u & "):" & return & return & "• Used only once when connecting to the local virtual window (tick Remember in Keychain)" & return & "• Separate from your Apple ID password; never logged or stored on disk"
+        set promptMsg to "Set a local macOS window password for hidden sandbox account \"" & f & "\" (" & u & "):" & return & return & "• Used only once when connecting to the local virtual window (tick Remember in Keychain)" & return & "• Separate from your Apple ID password; never logged or stored on disk"
         set dlgTitle to "AppleStoreBox — Add Sandbox Account"
         return text returned of (display dialog promptMsg with title dlgTitle default answer "" with hidden answer buttons {"Cancel", "OK"} default button "OK" cancel button "Cancel")
     end if
 end run
 OSA
-}
-
-delete_keychain_entry_best_effort() {
-  local host_uid="$1"
-  local host_user="$2"
-  local username="$3"
-  local port="$4"
-  if [[ -n "$host_uid" && "$host_uid" != "0" && -n "$host_user" && "$host_user" != "root" && -n "$port" && -x "$RUNTIME_DIR/store-vnc-keychain" ]]; then
-    /bin/launchctl asuser "$host_uid" /usr/bin/sudo -H -u "$host_user" \
-      "$RUNTIME_DIR/store-vnc-keychain" delete "127.0.0.1:${port}" "$username" >/dev/null 2>&1 || true
-  fi
 }
 
 cmd="${1:-}"
@@ -301,52 +304,83 @@ case "$cmd" in
   add-user)
     username="${1:?missing username}"
     fullname="${2:-$username}"
-    # Backward-compatible optional arguments: [relayPort] [lang]
-    relay_port=""
+    shift 2 || true
+
+    password_file=""
     lang_arg=""
-    if [[ "${3:-}" =~ ^[0-9]+$ ]]; then
-      relay_port="${3}"
-      lang_arg="${4:-}"
-    else
-      lang_arg="${3:-}"
-    fi
+    while [[ $# -gt 0 ]]; do
+      case "$1" in
+        --password-file)
+          password_file="${2:?missing --password-file value}"
+          shift 2
+          ;;
+        zh|en|zh-*|en-*)
+          lang_arg="$1"
+          shift
+          ;;
+        *)
+          # Ignore legacy positional port arg if passed by an older caller
+          shift
+          ;;
+      esac
+    done
+
     ACTIVE_LANG="$(resolve_lang "$lang_arg")"
     validate_sandbox_username "$username"
 
     host_uid="$(console_uid)"
     host_user="$(console_user)"
     if [[ -z "$host_uid" || "$host_uid" == "0" || -z "$host_user" || "$host_user" == "root" ]]; then
+      wipe_file "$password_file"
       t_msg "未检测到活跃的桌面登录用户，无法完成本机凭据配置。" "No active GUI console user detected to configure local credentials." >&2
       printf '\n' >&2
       exit 1
     fi
 
     pw=""
-    keychain_saved=0
+    used_keychain_flow=0
 
-    # Preferred zero-friction path: generate a strong 28-char random local password in memory
-    # and store it directly in the console user's login Keychain trusted for Screen Sharing.app.
-    if [[ -n "$relay_port" && -x "$RUNTIME_DIR/store-vnc-keychain" ]]; then
-      pw="$(/usr/bin/openssl rand -base64 36 | /usr/bin/tr -dc 'A-Za-z0-9' | /usr/bin/head -c 28 || true)"
-      if [[ "${#pw}" -ge 16 ]]; then
-        if printf '%s' "$pw" | /bin/launchctl asuser "$host_uid" /usr/bin/sudo -H -u "$host_user" \
-            env APPLESTOREBOX_LANG="$ACTIVE_LANG" \
-            "$RUNTIME_DIR/store-vnc-keychain" set "127.0.0.1:${relay_port}" "$username" "AppleStoreBox (${fullname})" >/dev/null 2>&1; then
-          keychain_saved=1
-        else
-          pw=""
+    if [[ -n "$password_file" ]]; then
+      # Strictly validate ownership and 0600 permissions before reading the ephemeral secret file
+      if [[ ! -f "$password_file" || -L "$password_file" ]]; then
+        t_msg "一次性密码通道文件无效。" "Invalid ephemeral password file." >&2
+        printf '\n' >&2
+        exit 1
+      fi
+      owner_mode="$(stat -f '%u:%Lp' "$password_file" 2>/dev/null || true)"
+      if [[ "$owner_mode" != "${host_uid}:600" && "$owner_mode" != "0:600" ]]; then
+        wipe_file "$password_file"
+        t_msg "一次性密码通道权限校验未通过（期望 ${host_uid}:600）。" "Ephemeral password file permission check failed." >&2
+        printf '\n' >&2
+        exit 1
+      fi
+      pw="$(cat "$password_file" 2>/dev/null || true)"
+      wipe_file "$password_file"
+      if [[ -z "$pw" ]]; then
+        t_msg "一次性密码内容为空。" "Ephemeral password file was empty." >&2
+        printf '\n' >&2
+        exit 1
+      fi
+      used_keychain_flow=1
+    else
+      # Manual fallback when invoked without --password-file: properly localized dialog, real errors surfaced
+      err_tmp="$(mktemp /tmp/applestorebox-osa-err.XXXXXX)"
+      if ! pw="$(prompt_password_interactive "$host_uid" "$username" "$fullname" "$ACTIVE_LANG" 2>"$err_tmp")"; then
+        osa_err="$(cat "$err_tmp" 2>/dev/null || true)"
+        rm -f "$err_tmp"
+        if [[ "$osa_err" == *"(-128)"* || "$osa_err" == *"User canceled"* || "$osa_err" == *"用户已取消"* || "$osa_err" == *"使用者已取消"* ]]; then
+          echo "APPLESTOREBOX_CANCELLED" >&2
+          exit 125
         fi
-      else
-        pw=""
+        if [[ -n "$osa_err" ]]; then
+          printf '%s\n' "$osa_err" >&2
+        else
+          t_msg "无法弹出密码设置窗口。" "Could not display password setup dialog." >&2
+          printf '\n' >&2
+        fi
+        exit 1
       fi
-    fi
-
-    # Graceful fallback (e.g., locked Keychain or caller omitted port): properly localized dialog.
-    if [[ "$keychain_saved" -ne 1 ]]; then
-      if ! pw="$(prompt_password_interactive "$host_uid" "$host_user" "$username" "$fullname" "$ACTIVE_LANG" 2>/dev/null)"; then
-        echo "APPLESTOREBOX_CANCELLED" >&2
-        exit 125
-      fi
+      rm -f "$err_tmp"
       if [[ -z "$pw" ]]; then
         echo "APPLESTOREBOX_CANCELLED" >&2
         exit 125
@@ -369,9 +403,6 @@ case "$cmd" in
 
     if ! printf '%s' "$pw" | env APPLESTOREBOX_LANG="$ACTIVE_LANG" "$RUNTIME_DIR/set-user-password" "$username"; then
       unset pw
-      if [[ "$keychain_saved" -eq 1 ]]; then
-        delete_keychain_entry_best_effort "$host_uid" "$host_user" "$username" "$relay_port"
-      fi
       exit 1
     fi
     unset pw
@@ -386,7 +417,7 @@ case "$cmd" in
       /usr/sbin/dseditgroup -o edit -d "$host_user" -t user com.apple.access_screensharing >/dev/null 2>&1 || true
     fi
 
-    if [[ "$keychain_saved" -eq 1 ]]; then
+    if [[ "$used_keychain_flow" -eq 1 ]]; then
       echo "CREATED_WITH_KEYCHAIN:${username}"
     else
       echo "CREATED_MANUAL_PASSWORD:${username}"
@@ -395,19 +426,17 @@ case "$cmd" in
 
   remove-user)
     username="${1:?missing username}"
-    relay_port=""
+    shift || true
     lang_arg=""
-    if [[ "${2:-}" =~ ^[0-9]+$ ]]; then
-      relay_port="${2}"
-      lang_arg="${3:-}"
-    else
-      lang_arg="${2:-}"
-    fi
+    while [[ $# -gt 0 ]]; do
+      case "$1" in
+        zh|en|zh-*|en-*) lang_arg="$1" ;;
+      esac
+      shift
+    done
     ACTIVE_LANG="$(resolve_lang "$lang_arg")"
     validate_sandbox_username "$username"
     home="$(user_home_dir "$username")"
-    host_uid="$(console_uid)"
-    host_user="$(console_user)"
 
     /usr/sbin/dseditgroup -o edit -d "$username" -t user com.apple.access_screensharing 2>/dev/null || true
     if id "$username" >/dev/null 2>&1; then
@@ -420,14 +449,12 @@ case "$cmd" in
       }
     fi
     rm -rf "$home" "$SHARED_DIR/intent_${username}" "$SHARED_DIR/logout_${username}"
-    delete_keychain_entry_best_effort "$host_uid" "$host_user" "$username" "$relay_port"
     t_msg "已移除沙盒用户：$username" "Removed sandbox user: $username"
     printf '\n'
     ;;
 
   uninstall-all)
     ACTIVE_LANG="$(resolve_lang "${1:-}")"
-    host_uid="$(console_uid)"
     host_user="$(console_user)"
 
     /bin/launchctl bootout system/com.apple.screensharing 2>/dev/null || true
@@ -447,10 +474,6 @@ case "$cmd" in
         rm -rf "$home"
       }
       rm -rf "$home"
-      # Clean up associated loopback VNC Keychain items best-effort
-      for p in $(seq 15901 15925); do
-        delete_keychain_entry_best_effort "$host_uid" "$host_user" "$u" "$p"
-      done
     done
 
     if [[ -f "$PRIOR_ACL_FILE" ]]; then
@@ -477,7 +500,7 @@ case "$cmd" in
     ;;
 
   *)
-    echo "Usage: applestorebox-admin.sh {install-infra <infra_dir> [lang]|add-user <username> <displayName> [port] [lang]|remove-user <username> [port] [lang]|uninstall-all [lang]}" >&2
+    echo "Usage: applestorebox-admin.sh {install-infra <infra_dir> [lang]|add-user <username> <displayName> [--password-file <path>] [lang]|remove-user <username> [lang]|uninstall-all [lang]}" >&2
     exit 64
     ;;
 esac

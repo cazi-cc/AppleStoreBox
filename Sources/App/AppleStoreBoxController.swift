@@ -274,6 +274,7 @@ final class AppleStoreBoxController: ObservableObject {
         }
 
         let lang = L10n.languageCode
+        let sandboxProfilesToClean = config.profiles.filter(\.isSandbox)
         isBusyAdminAction = true
         statusBanner = L10n.t("正在卸载系统隔离环境与隐藏副号…", "Uninstalling local isolation environment and hidden sandbox users…")
 
@@ -286,6 +287,14 @@ final class AppleStoreBoxController: ObservableObject {
                 args: ["uninstall-all", lang],
                 preferBundled: false
             )
+            if case .success = result {
+                for p in sandboxProfilesToClean {
+                    SandboxCredentialHelper.deleteFromLoginKeychain(
+                        server: "127.0.0.1:\(p.relayPort)",
+                        username: p.localUsername
+                    )
+                }
+            }
             DispatchQueue.main.async {
                 self.isBusyAdminAction = false
                 switch result {
@@ -475,6 +484,13 @@ final class AppleStoreBoxController: ObservableObject {
             )
             return
         }
+        guard health.runtimeScriptsUpToDate else {
+            alertError = L10n.t(
+                "检测到受保护的运行脚本有新版本，请先点击主窗口顶部的「一键更新」，完成后再添加副号。",
+                "Protected runtime scripts need updating first. Click Update at the top of the main window before adding an account."
+            )
+            return
+        }
 
         let alias = AppleStoreBoxConfigStore.sanitizeAlias(rawAlias)
         let displayName = rawName.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -507,6 +523,8 @@ final class AppleStoreBoxController: ObservableObject {
 
         let port = AppleStoreBoxConfigStore.nextAvailablePort(in: config.profiles)
         let lang = L10n.languageCode
+        let serverKey = "127.0.0.1:\(port)"
+        let keychainLabel = "AppleStoreBox (\(displayName))"
         isBusyAdminAction = true
         statusBanner = L10n.t(
             "正在创建隐藏沙盒副号 \(username)（自动配置随机窗口密码与本机钥匙串）…",
@@ -514,14 +532,42 @@ final class AppleStoreBoxController: ObservableObject {
         )
 
         DispatchQueue.global(qos: .userInitiated).async {
-            let result = Self.runAdminHelper(
-                prompt: L10n.t(
-                    "AppleStoreBox：创建隐藏极简副号 \(username)（\(displayName)）并自动配置本机屏幕共享钥匙串",
-                    "AppleStoreBox: Create hidden sandbox user \(username) (\(displayName)) and configure loopback Screen Sharing Keychain"
-                ),
-                args: ["add-user", username, displayName, String(port), lang],
-                preferBundled: false
+            let generatedPassword = SandboxCredentialHelper.generateRandomPassword()
+            let storedInKeychain = SandboxCredentialHelper.storeInLoginKeychain(
+                server: serverKey,
+                username: username,
+                label: keychainLabel,
+                password: generatedPassword
             )
+
+            let prompt = L10n.t(
+                "AppleStoreBox：创建隐藏极简副号 \(username)（\(displayName)）并自动配置本机屏幕共享钥匙串",
+                "AppleStoreBox: Create hidden sandbox user \(username) (\(displayName)) and configure loopback Screen Sharing Keychain"
+            )
+
+            let result: Result<String, AdminHelperError>
+            if storedInKeychain {
+                do {
+                    result = try SandboxCredentialHelper.withEphemeralPasswordFile(generatedPassword) { pwURL in
+                        Self.runAdminHelper(
+                            prompt: prompt,
+                            args: ["add-user", username, displayName, "--password-file", pwURL.path, lang],
+                            preferBundled: false
+                        )
+                    }
+                } catch {
+                    result = .failure(.failed(1, error.localizedDescription))
+                }
+                if case .failure = result {
+                    SandboxCredentialHelper.deleteFromLoginKeychain(server: serverKey, username: username)
+                }
+            } else {
+                result = Self.runAdminHelper(
+                    prompt: prompt,
+                    args: ["add-user", username, displayName, lang],
+                    preferBundled: false
+                )
+            }
             DispatchQueue.main.async {
                 self.isBusyAdminAction = false
                 switch result {
@@ -596,9 +642,12 @@ final class AppleStoreBoxController: ObservableObject {
                     "AppleStoreBox：删除本机隐藏沙盒副号 \(username)（\(displayName)）",
                     "AppleStoreBox: Delete hidden local sandbox user \(username) (\(displayName))"
                 ),
-                args: ["remove-user", username, String(port), lang],
+                args: ["remove-user", username, lang],
                 preferBundled: false
             )
+            if case .success = result {
+                SandboxCredentialHelper.deleteFromLoginKeychain(server: "127.0.0.1:\(port)", username: username)
+            }
             DispatchQueue.main.async {
                 self.isBusyAdminAction = false
                 switch result {
