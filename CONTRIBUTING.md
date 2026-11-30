@@ -28,7 +28,7 @@ xcode-select --install   # 如尚未安装
 ```text
 Sources/
   Shared/   数据模型、配置存储、主账号键鼠偏好导出、回环 TCP 中继、双语 L10n
-  App/      AppKit/SwiftUI 应用入口、控制器、菜单栏弹窗、主窗口、偏好设置
+  App/      AppKit/SwiftUI 应用入口、控制器、菜单栏菜单、主窗口卡片、分页设置窗口
   CLI/      独立 / IPC 双模式命令行工具 `applestorebox`
   Helper/   OpenDirectory 标准输入设密助手（零参数与磁盘泄露）
 scripts/
@@ -81,7 +81,7 @@ xcode-select --install   # if not already installed
 ```text
 Sources/
   Shared/   Models, config store, host HID preference exporter, loopback TCP relay, L10n
-  App/      AppKit/SwiftUI app entry, controller, menu bar popover, main window, settings
+  App/      AppKit/SwiftUI app entry, controller, menu bar menu, main window cards, tabbed settings
   CLI/      Standalone/IPC `applestorebox` command-line tool
   Helper/   OpenDirectory stdin password setter (zero argv/disk exposure)
 scripts/

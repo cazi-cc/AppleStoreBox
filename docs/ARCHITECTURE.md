@@ -10,7 +10,7 @@
 flowchart TD
     subgraph Host["主力用户桌面（Host Session）"]
         CLI["applestorebox CLI"]
-        UI["AppleStoreBox.app（菜单栏 / 主窗口）"]
+        UI["AppleStoreBox.app（原生菜单栏菜单 / 单列卡片主窗口 / 4 页设置窗）"]
         SYNC["HostPreferenceSync（白名单键鼠与外观导出）"]
         RELAY["ProfileLoopbackRelay（127.0.0.1:1590x -> 127.0.0.1:5900）"]
         SS["原生 Screen Sharing.app（Retina 独立虚拟窗口）"]
@@ -90,7 +90,7 @@ sequenceDiagram
 flowchart TD
     subgraph Host["Host User Session (Main Desktop)"]
         CLI["applestorebox CLI"]
-        UI["AppleStoreBox.app (Menu Bar / Main Window)"]
+        UI["AppleStoreBox.app (Native Menu Bar / Card Window / Tabbed Settings)"]
         SYNC["HostPreferenceSync (Whitelisted HID/UI Export)"]
         RELAY["ProfileLoopbackRelay (127.0.0.1:1590x -> 127.0.0.1:5900)"]
         SS["Native Screen Sharing.app (Retina Virtual Window)"]

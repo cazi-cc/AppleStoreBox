@@ -3,442 +3,367 @@ import SwiftUI
 
 struct MainWindowView: View {
     @ObservedObject var controller: AppleStoreBoxController
-    let onOpenSettings: () -> Void
+    @ObservedObject var ui: AppUIState
+    let openSettings: (SettingsPane) -> Void
 
-    @State private var selection: StoreProfile.ID?
-    @State private var showAddSheet = false
     @State private var editingProfile: StoreProfile?
     @State private var pendingDelete: StoreProfile?
+    @State private var showHealth = false
 
-    private var selectedProfile: StoreProfile? {
-        if let selection, let found = controller.config.profiles.first(where: { $0.id == selection }) {
-            return found
-        }
-        return controller.config.profiles.first
-    }
+    private var profiles: [StoreProfile] { controller.config.profiles }
+    private var hasSandbox: Bool { profiles.contains(where: \.isSandbox) }
+    private var defaultAction: LaunchTarget { controller.config.settings.defaultAction }
 
     var body: some View {
-        splitLayout
-            .sheet(isPresented: $showAddSheet) {
-                AddSandboxProfileSheet(controller: controller)
-            }
-            .sheet(item: $editingProfile) { profile in
-                EditProfileSheet(profile: profile, controller: controller)
-            }
-            .alert(L10n.t("移除副号账号？", "Remove Sandbox Account?"), isPresented: deleteAlertBinding, presenting: pendingDelete) { profile in
-                Button(L10n.t("仅从列表移除（保留系统用户）", "Remove from List Only (Keep User)")) {
-                    controller.removeSandboxProfile(profile, deleteSystemUser: false)
-                    pendingDelete = nil
+        ScrollView {
+            VStack(alignment: .leading, spacing: 18) {
+                if !controller.health.isInfraReady {
+                    SetupCard(isBusy: controller.isBusyAdminAction) {
+                        controller.installOrRepairInfra()
+                    }
                 }
-                Button(L10n.t("彻底删除副号及系统隐藏用户", "Delete Account & Hidden macOS User"), role: .destructive) {
-                    controller.removeSandboxProfile(profile, deleteSystemUser: true)
-                    pendingDelete = nil
-                }
-                Button(L10n.t("取消", "Cancel"), role: .cancel) {
-                    pendingDelete = nil
-                }
-            } message: { profile in
-                Text(L10n.t(
-                    "将移除「\(profile.displayName)」（本地用户 \(profile.localUsername)）。彻底删除需一次管理员授权。",
-                    "This removes \"\(profile.displayName)\" (local user \(profile.localUsername)). Deleting the local macOS user requires administrator authorization."
-                ))
-            }
-            .alert(L10n.t("提示", "Notice"), isPresented: errorAlertBinding) {
-                Button(L10n.t("好", "OK"), role: .cancel) { controller.alertError = nil }
-            } message: {
-                Text(controller.alertError ?? "")
-            }
-            .onAppear {
-                controller.reloadFromDisk()
-                controller.refreshHealth()
-                if selection == nil {
-                    selection = controller.config.profiles.first?.id
-                }
-            }
-    }
 
-    private var splitLayout: some View {
-        NavigationSplitView {
-            sidebar
-                .navigationSplitViewColumnWidth(min: 240, ideal: 270, max: 330)
-        } detail: {
-            detailArea
-        }
-        .toolbar {
-            ToolbarItemGroup(placement: .automatic) {
-                Button {
-                    controller.syncHostPreferences(silent: false)
-                } label: {
-                    Label(L10n.t("同步键鼠与外观", "Sync Host HID"), systemImage: "computermouse")
-                }
-                .help(L10n.t(
-                    "立即把主账号指针加速、滚轮方向、键盘改键、输入法与外观无感同步给所有副号",
-                    "Sync pointer acceleration, scroll direction, keyboard remaps, input sources, and appearance to all sandbox users"
-                ))
+                header
 
-                Button(action: onOpenSettings) {
-                    Label(L10n.t("偏好设置", "Settings"), systemImage: "gearshape")
-                }
-                .help(L10n.t("更改主力入口形态（菜单栏 / 主窗口 / CLI）", "Configure entry mode, sync, memory, and security"))
-            }
-
-            ToolbarItem(placement: .primaryAction) {
-                Button {
-                    showAddSheet = true
-                } label: {
-                    Label(L10n.t("新增副号", "Add Account"), systemImage: "plus")
-                }
-                .disabled(controller.isBusyAdminAction)
-            }
-        }
-    }
-
-    private var sidebar: some View {
-        VStack(spacing: 0) {
-            List(selection: $selection) {
-                Section(L10n.t("App Store 账号", "App Store Accounts")) {
-                    ForEach(controller.config.profiles) { profile in
-                        SidebarProfileRow(
+                VStack(spacing: 10) {
+                    ForEach(profiles) { profile in
+                        AccountCard(
                             profile: profile,
-                            state: controller.state(for: profile)
+                            state: controller.state(for: profile),
+                            rssMB: controller.health.activeSandboxProcesses[profile.localUsername]?.rssMB,
+                            defaultAction: defaultAction,
+                            isBusy: controller.isBusyAdminAction,
+                            onOpen: { target in controller.openProfile(profile, target: target) },
+                            onRelease: { controller.releaseProfile(profile) },
+                            onEdit: { editingProfile = profile },
+                            onDelete: { pendingDelete = profile }
                         )
-                        .tag(profile.id)
-                        .contextMenu {
-                            Button(L10n.t("打开 App Store", "Open App Store")) { controller.openProfile(profile, target: .store) }
-                            Button(L10n.t("直达订阅管理", "Open Subscriptions")) { controller.openProfile(profile, target: .subscriptions) }
-                            if profile.isSandbox {
-                                Divider()
-                                Button(L10n.t("释放虚拟会话内存", "Release Session RAM")) { controller.releaseProfile(profile) }
-                            }
-                            Divider()
-                            Button(L10n.t("编辑显示信息", "Edit Info")) { editingProfile = profile }
-                            if profile.isSandbox {
-                                Button(L10n.t("移除副号", "Remove Account"), role: .destructive) { pendingDelete = profile }
-                            }
-                        }
+                    }
+                }
+
+                if !hasSandbox {
+                    AddFirstAccountCard(
+                        isReady: controller.health.runtimeInstalled,
+                        isBusy: controller.isBusyAdminAction
+                    ) {
+                        ui.showAddSheet = true
                     }
                 }
             }
-
-            Divider()
-
-            securityFooter
+            .padding(.horizontal, 24)
+            .padding(.top, 20)
+            .padding(.bottom, 80)
+            .frame(maxWidth: 780)
+            .frame(maxWidth: .infinity)
         }
-    }
-
-    private var securityFooter: some View {
-        VStack(alignment: .leading, spacing: 6) {
-            HStack(spacing: 6) {
-                Image(systemName: controller.health.isInfraReady ? "lock.shield.fill" : "exclamationmark.shield")
-                    .foregroundStyle(controller.health.isInfraReady ? .green : .orange)
-                Text(controller.health.isInfraReady
-                     ? L10n.t("5900 仅回环锁定", "5900 Loopback Locked")
-                     : L10n.t("隔离环境待初始化", "Setup Required"))
-                    .font(.caption.weight(.medium))
-                Spacer()
-                Button {
-                    controller.refreshHealth()
-                } label: {
-                    Image(systemName: "arrow.clockwise")
-                }
-                .buttonStyle(.borderless)
-                .font(.caption)
+        .frame(minWidth: 620, minHeight: 500)
+        .background(Color(nsColor: .windowBackgroundColor))
+        .toolbar { toolbarContent }
+        .activityToast(controller: controller)
+        .sheet(isPresented: $ui.showAddSheet) {
+            AddAccountSheet(controller: controller)
+        }
+        .sheet(item: $editingProfile) { profile in
+            EditAccountSheet(profile: profile, controller: controller)
+        }
+        .confirmationDialog(
+            L10n.t("移除这个副号？", "Remove this account?"),
+            isPresented: deleteDialogBinding,
+            titleVisibility: .visible,
+            presenting: pendingDelete
+        ) { profile in
+            Button(L10n.t("移除并删除隐藏用户", "Remove and Delete Hidden User"), role: .destructive) {
+                controller.removeSandboxProfile(profile, deleteSystemUser: true)
+                pendingDelete = nil
             }
+            Button(L10n.t("仅从列表移除", "Remove from List Only")) {
+                controller.removeSandboxProfile(profile, deleteSystemUser: false)
+                pendingDelete = nil
+            }
+            Button(L10n.t("取消", "Cancel"), role: .cancel) {
+                pendingDelete = nil
+            }
+        } message: { profile in
             Text(L10n.t(
-                "入口模式：\(controller.config.settings.presentationMode.displayName)",
-                "Mode: \(controller.config.settings.presentationMode.displayName)"
+                "「\(profile.displayName)」对应本机隐藏用户 \(profile.localUsername)。删除隐藏用户会清除其中的 Apple ID 登录状态，需要一次管理员授权；仅从列表移除则保留该用户，之后可重新添加。",
+                "\"\(profile.displayName)\" uses the hidden local user \(profile.localUsername). Deleting the user also removes its Apple ID sign-in and needs administrator approval; removing from the list keeps the user so you can add it back later."
             ))
-            .font(.caption2)
-            .foregroundStyle(.secondary)
-            .lineLimit(1)
         }
-        .padding(12)
-        .background(.windowBackground)
-    }
-
-    @ViewBuilder
-    private var detailArea: some View {
-        if let profile = selectedProfile {
-            ProfileDetailView(
-                profile: profile,
-                state: controller.state(for: profile),
-                health: controller.health,
-                processStats: controller.health.activeSandboxProcesses[profile.localUsername],
-                settings: controller.config.settings,
-                statusBanner: controller.statusBanner,
-                isBusyAdmin: controller.isBusyAdminAction,
-                onInitInfra: { controller.installOrRepairInfra() },
-                onOpenStore: { controller.openProfile(profile, target: .store) },
-                onOpenSubscriptions: { controller.openProfile(profile, target: .subscriptions) },
-                onSyncPrefs: { controller.syncHostPreferences(silent: false) },
-                onRelease: { controller.releaseProfile(profile) },
-                onEdit: { editingProfile = profile },
-                onDelete: { pendingDelete = profile }
-            )
-        } else {
-            ContentUnavailableView(L10n.t("选择一个 App Store 账号", "Select an App Store Account"), systemImage: "bag")
+        .task(id: profiles.contains { controller.state(for: $0).isLive }) {
+            // Keep the memory figure on running sessions fresh while the window is open.
+            guard profiles.contains(where: { controller.state(for: $0).isLive }) else { return }
+            while !Task.isCancelled {
+                try? await Task.sleep(for: .seconds(8))
+                if Task.isCancelled { break }
+                controller.refreshHealth()
+            }
+        }
+        .onAppear {
+            controller.reloadFromDisk()
+            controller.refreshHealth()
         }
     }
 
-    private var deleteAlertBinding: Binding<Bool> {
+    private var header: some View {
+        HStack(alignment: .center, spacing: 12) {
+            VStack(alignment: .leading, spacing: 3) {
+                Text(L10n.t("App Store 账号", "App Store Accounts"))
+                    .font(.title2.weight(.semibold))
+                Text(L10n.t(
+                    "\(profiles.count) 个账号 · 双击卡片直达\(defaultAction.shortName)",
+                    "\(profiles.count) account\(profiles.count == 1 ? "" : "s") · Double-click a card for \(defaultAction.shortName)"
+                ))
+                .font(.callout)
+                .foregroundStyle(.secondary)
+            }
+            Spacer()
+            HealthPill(health: controller.health) {
+                controller.refreshHealth()
+                showHealth.toggle()
+            }
+            .popover(isPresented: $showHealth, arrowEdge: .bottom) {
+                HealthPopover(
+                    controller: controller,
+                    onOpenSecurity: {
+                        showHealth = false
+                        openSettings(.security)
+                    }
+                )
+            }
+        }
+    }
+
+    @ToolbarContentBuilder
+    private var toolbarContent: some ToolbarContent {
+        ToolbarItem(placement: .primaryAction) {
+            Button {
+                controller.syncHostPreferences(silent: false)
+            } label: {
+                Label(L10n.t("同步键鼠与外观", "Sync Input & Appearance"), systemImage: "arrow.triangle.2.circlepath")
+            }
+            .help(L10n.t(
+                "把本机的指针、滚轮、键盘改键、输入法与外观设置同步给所有副号",
+                "Copy this Mac's pointer, scrolling, keyboard remaps, input sources and appearance to every account"
+            ))
+            .disabled(!hasSandbox)
+        }
+        ToolbarItem(placement: .primaryAction) {
+            Button {
+                ui.showAddSheet = true
+            } label: {
+                Label(L10n.t("添加副号", "Add Account"), systemImage: "plus")
+            }
+            .help(L10n.t("添加一个新的 App Store 副号", "Add another App Store account"))
+            .disabled(controller.isBusyAdminAction)
+        }
+    }
+
+    private var deleteDialogBinding: Binding<Bool> {
         Binding(
             get: { pendingDelete != nil },
             set: { if !$0 { pendingDelete = nil } }
         )
     }
-
-    private var errorAlertBinding: Binding<Bool> {
-        Binding(
-            get: { controller.alertError != nil },
-            set: { if !$0 { controller.alertError = nil } }
-        )
-    }
 }
 
-private struct SidebarProfileRow: View {
-    let profile: StoreProfile
-    let state: SessionRuntimeState
+// MARK: - Header pieces
 
-    var body: some View {
-        HStack(spacing: 10) {
-            Text(profile.badgeText)
-                .font(.caption.bold())
-                .foregroundStyle(.white)
-                .frame(width: 44, height: 30)
-                .background(
-                    profile.isSandbox ? AnyShapeStyle(.blue.gradient) : AnyShapeStyle(.orange.gradient),
-                    in: RoundedRectangle(cornerRadius: 8)
-                )
-
-            VStack(alignment: .leading, spacing: 2) {
-                HStack(spacing: 6) {
-                    Text(profile.displayName)
-                        .font(.headline)
-                        .lineLimit(1)
-                    if state == .active || state == .launching {
-                        Circle()
-                            .fill(state == .active ? Color.green : Color.orange)
-                            .frame(width: 7, height: 7)
-                    }
-                }
-                Text("\(profile.regionName) · cli: \(profile.alias)")
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-                    .lineLimit(1)
-            }
-        }
-        .padding(.vertical, 3)
-    }
-}
-
-private struct ProfileDetailView: View {
-    let profile: StoreProfile
-    let state: SessionRuntimeState
+private struct HealthPill: View {
     let health: InfraHealthStatus
-    let processStats: (count: Int, rssMB: Double)?
-    let settings: AppleStoreBoxSettings
-    let statusBanner: String?
-    let isBusyAdmin: Bool
-    let onInitInfra: () -> Void
-    let onOpenStore: () -> Void
-    let onOpenSubscriptions: () -> Void
-    let onSyncPrefs: () -> Void
-    let onRelease: () -> Void
-    let onEdit: () -> Void
-    let onDelete: () -> Void
+    let action: () -> Void
 
     var body: some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: 20) {
-                if !health.isInfraReady {
-                    onboardingBanner
-                }
-                headerSection
-                actionsSection
-                detailsGroup
-                cliHintGroup
-
-                if let statusBanner {
-                    HStack(spacing: 8) {
-                        Image(systemName: "info.circle.fill")
-                            .foregroundStyle(.blue)
-                        Text(statusBanner)
-                            .font(.callout)
-                    }
-                    .padding(10)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .background(.blue.opacity(0.08), in: RoundedRectangle(cornerRadius: 8))
-                }
+        let ready = health.isInfraReady
+        let color: Color = ready ? .green : .orange
+        Button(action: action) {
+            HStack(spacing: 6) {
+                Image(systemName: ready ? "lock.shield.fill" : "exclamationmark.shield.fill")
+                    .foregroundStyle(color)
+                Text(ready ? L10n.t("隔离环境正常", "Isolation Ready") : L10n.t("需要初始化", "Setup Needed"))
+                    .font(.callout.weight(.medium))
+                Image(systemName: "chevron.down")
+                    .font(.caption2.weight(.semibold))
+                    .foregroundStyle(.secondary)
             }
-            .padding(28)
-            .frame(maxWidth: 740, alignment: .leading)
+            .padding(.horizontal, 10)
+            .padding(.vertical, 5)
+            .background(color.opacity(0.12), in: Capsule())
+            .contentShape(Capsule())
         }
-        .navigationTitle(profile.displayName)
+        .buttonStyle(.plain)
+        .help(L10n.t("查看本机隔离环境状态", "Show local isolation status"))
     }
+}
 
-    private var onboardingBanner: some View {
-        HStack(spacing: 12) {
-            Image(systemName: "shield.lefthalf.filled.badge.checkmark")
-                .font(.title2)
-                .foregroundStyle(.orange)
+private struct HealthPopover: View {
+    @ObservedObject var controller: AppleStoreBoxController
+    let onOpenSecurity: () -> Void
+
+    var body: some View {
+        let health = controller.health
+        VStack(alignment: .leading, spacing: 14) {
             VStack(alignment: .leading, spacing: 3) {
-                Text(L10n.t("首次使用需一次性初始化本机安全隔离环境", "One-Time Local Isolation Setup Required"))
+                Text(L10n.t("本机隔离环境", "Local Isolation"))
                     .font(.headline)
                 Text(L10n.t(
-                    "将在 root:wheel 目录部署运行时，启用本机屏幕共享，并用 pf 规则将 5900 端口锁死为仅 127.0.0.1 可访问（可随时在设置中一键卸载）。",
-                    "Installs root-owned runtime scripts, enables Screen Sharing, and locks port 5900 strictly to 127.0.0.1 via pf (1-click uninstall anytime)."
+                    "副号窗口通过仅限本机访问的屏幕共享打开，局域网与互联网均无法连接。",
+                    "Account windows open over Screen Sharing that only this Mac can reach — never your network or the internet."
                 ))
                 .font(.caption)
                 .foregroundStyle(.secondary)
+                .fixedSize(horizontal: false, vertical: true)
             }
-            Spacer()
-            Button(L10n.t("一键初始化", "Initialize"), action: onInitInfra)
-                .buttonStyle(.borderedProminent)
-                .disabled(isBusyAdmin)
-        }
-        .padding(14)
-        .background(.orange.opacity(0.10), in: RoundedRectangle(cornerRadius: 10))
-    }
 
-    private var headerSection: some View {
-        HStack(alignment: .top, spacing: 18) {
-            ZStack {
-                RoundedRectangle(cornerRadius: 18)
-                    .fill(profile.isSandbox ? AnyShapeStyle(.blue.gradient) : AnyShapeStyle(.orange.gradient))
-                Text(profile.badgeText)
-                    .font(.title2.bold())
-                    .foregroundStyle(.white)
-            }
-            .frame(width: 76, height: 76)
-
-            VStack(alignment: .leading, spacing: 6) {
-                HStack(spacing: 8) {
-                    Text(profile.displayName)
-                        .font(.largeTitle.bold())
-                    if !profile.isSandbox {
-                        Text(L10n.t("本机主力", "Host Main"))
-                            .font(.caption.weight(.semibold))
-                            .foregroundStyle(.orange)
-                            .padding(.horizontal, 8)
-                            .padding(.vertical, 3)
-                            .background(.orange.opacity(0.14), in: Capsule())
-                    }
-                }
-                Text(profile.regionName)
-                    .font(.title3)
-                    .foregroundStyle(.secondary)
-                Label(
-                    profile.isSandbox
-                        ? L10n.t(
-                            "独立隐藏沙盒用户（\(profile.localUsername)）· 不存 Apple ID 密码 · 永久免 2FA",
-                            "Hidden sandbox user (\(profile.localUsername)) · No Apple ID passwords stored · Zero-2FA"
-                        )
-                        : L10n.t("本机原生 App Store · 直接拉起零延迟", "Native host App Store · Zero overhead"),
-                    systemImage: "checkmark.shield.fill"
-                )
-                .font(.callout)
-                .foregroundStyle(.green)
-            }
-        }
-    }
-
-    private var actionsSection: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            HStack(spacing: 10) {
-                Button(action: onOpenSubscriptions) {
-                    Label(L10n.t("直达订阅管理", "Open Subscriptions"), systemImage: "creditcard")
-                }
-                .buttonStyle(.borderedProminent)
-                .controlSize(.large)
-                .disabled(isBusyAdmin)
-
-                Button(action: onOpenStore) {
-                    Label(L10n.t("打开 App Store", "Open App Store"), systemImage: "bag")
-                }
-                .controlSize(.large)
-                .disabled(isBusyAdmin)
-
-                if profile.isSandbox {
-                    Button(action: onRelease) {
-                        Label(L10n.t("释放会话内存", "Release RAM"), systemImage: "eject")
-                    }
-                    .controlSize(.large)
-                    .disabled(isBusyAdmin)
+            VStack(alignment: .leading, spacing: 10) {
+                ForEach(health.checks) { check in
+                    HealthCheckRow(check: check)
                 }
             }
 
-            HStack(spacing: 10) {
-                if profile.isSandbox {
-                    Button(action: onSyncPrefs) {
-                        Label(L10n.t("同步主账号键鼠与外观", "Sync Host Preferences"), systemImage: "computermouse")
-                    }
-                }
-                Button(L10n.t("编辑信息", "Edit"), action: onEdit)
+            Divider()
+
+            HStack {
+                Button(L10n.t("安全设置…", "Security Settings…"), action: onOpenSecurity)
                 Spacer()
-                if profile.isSandbox {
-                    Button(L10n.t("移除副号", "Remove"), role: .destructive, action: onDelete)
-                        .disabled(isBusyAdmin)
+                Button(health.isInfraReady ? L10n.t("重新部署", "Repair") : L10n.t("一键初始化", "Set Up")) {
+                    controller.installOrRepairInfra()
                 }
+                .buttonStyle(.borderedProminent)
+                .disabled(controller.isBusyAdminAction)
             }
         }
+        .padding(16)
+        .frame(width: 360)
     }
+}
 
-    private var detailsGroup: some View {
-        GroupBox(L10n.t("隔离会话与同步状态", "Session & Sync Status")) {
-            VStack(alignment: .leading, spacing: 8) {
-                if profile.isSandbox {
-                    LabeledContent(L10n.t("会话状态", "Session State"), value: state.label)
-                    LabeledContent(L10n.t("本地回环端点", "Loopback Endpoint"), value: "127.0.0.1:\(profile.relayPort) → 127.0.0.1:5900")
-                    if let stats = processStats {
-                        LabeledContent(
-                            L10n.t("当前后台进程", "Active Processes"),
-                            value: stats.count == 0
-                                ? L10n.t("0 个（0 MB）", "0 (0 MB)")
-                                : L10n.t("\(stats.count) 个（约 \(String(format: "%.0f", stats.rssMB)) MB）", "\(stats.count) (~\(String(format: "%.0f", stats.rssMB)) MB)")
-                        )
+// MARK: - Onboarding cards
+
+private struct SetupCard: View {
+    let isBusy: Bool
+    let onSetup: () -> Void
+
+    var body: some View {
+        let shape = RoundedRectangle(cornerRadius: 14, style: .continuous)
+        HStack(alignment: .top, spacing: 16) {
+            Image(systemName: "lock.shield.fill")
+                .font(.system(size: 30))
+                .foregroundStyle(.tint)
+                .frame(width: 40)
+
+            VStack(alignment: .leading, spacing: 12) {
+                VStack(alignment: .leading, spacing: 4) {
+                    Text(L10n.t("先完成一次性初始化", "Finish the one-time setup"))
+                        .font(.headline)
+                    Text(L10n.t(
+                        "副号会在仅限本机访问的独立会话里运行。初始化只需一次管理员授权，随时可以在设置中完整卸载。",
+                        "Each account runs in its own session that only this Mac can reach. Setup takes one administrator approval and can be fully removed in Settings."
+                    ))
+                    .font(.callout)
+                    .foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+                }
+
+                VStack(alignment: .leading, spacing: 5) {
+                    bullet(L10n.t("启用屏幕共享，并锁定为仅 127.0.0.1 可访问", "Turn on Screen Sharing, locked to 127.0.0.1"))
+                    bullet(L10n.t("安装受保护的运行脚本与开机自动恢复", "Install the protected runtime and restore-at-startup daemon"))
+                    bullet(L10n.t("安装 applestorebox 命令行入口", "Install the applestorebox command"))
+                }
+
+                HStack(spacing: 10) {
+                    Button(action: onSetup) {
+                        Text(isBusy ? L10n.t("正在初始化…", "Setting Up…") : L10n.t("一键初始化", "Set Up Now"))
+                            .padding(.horizontal, 6)
                     }
-                    LabeledContent(
-                        L10n.t("关窗自动释放", "Auto Logout on Close"),
-                        value: settings.autoLogoutOnClose
-                            ? L10n.t("已开启（极致省内存）", "Enabled (Low RAM)")
-                            : L10n.t("已关闭（保留热缓存）", "Disabled (Warm Cache)")
-                    )
-                    LabeledContent(
-                        L10n.t("主账号键鼠/输入法同步", "Host HID & UI Sync"),
-                        value: settings.autoSyncHostPreferences
-                            ? L10n.t("每次打开自动无感同步", "Automatic on Launch")
-                            : L10n.t("手动同步", "Manual")
-                    )
-                } else {
-                    LabeledContent(
-                        L10n.t("运行模式", "Mode"),
-                        value: L10n.t("直接打开当前桌面 App Store，不经过虚拟会话", "Opens native App Store directly on the host desktop")
-                    )
-                }
-                if !profile.note.isEmpty {
-                    Divider()
-                    Text(profile.note)
-                        .foregroundStyle(.secondary)
-                        .font(.callout)
+                    .buttonStyle(.borderedProminent)
+                    .controlSize(.large)
+                    .disabled(isBusy)
+                    if isBusy {
+                        ProgressView().controlSize(.small)
+                    }
                 }
             }
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .padding(.vertical, 4)
+            Spacer(minLength: 0)
         }
+        .padding(18)
+        .background(shape.fill(Color.accentColor.opacity(0.08)))
+        .overlay(shape.strokeBorder(Color.accentColor.opacity(0.25), lineWidth: 1))
     }
 
-    private var cliHintGroup: some View {
-        GroupBox(L10n.t("命令行 / 快捷键直达", "CLI & Hotkey Commands")) {
-            VStack(alignment: .leading, spacing: 6) {
-                Text("applestorebox subs \(profile.alias)")
-                    .font(.system(.callout, design: .monospaced))
-                    .textSelection(.enabled)
-                Text("applestorebox open \(profile.alias)")
-                    .font(.system(.callout, design: .monospaced))
-                    .textSelection(.enabled)
+    private func bullet(_ text: String) -> some View {
+        Label {
+            Text(text).font(.callout)
+        } icon: {
+            Image(systemName: "checkmark")
+                .font(.caption.weight(.bold))
+                .foregroundStyle(.tint)
+        }
+    }
+}
+
+private struct AddFirstAccountCard: View {
+    let isReady: Bool
+    let isBusy: Bool
+    let onAdd: () -> Void
+
+    var body: some View {
+        VStack(spacing: 14) {
+            Image(systemName: "person.crop.circle.badge.plus")
+                .font(.system(size: 34))
+                .foregroundStyle(.tint)
+                .symbolRenderingMode(.hierarchical)
+
+            VStack(spacing: 5) {
+                Text(L10n.t("添加第一个副号", "Add your first account"))
+                    .font(.headline)
+                Text(L10n.t(
+                    "每个 Apple ID 对应一个隐藏的本地用户。只需在它的窗口里登录一次，之后无需密码、无需二次验证即可一键直达。",
+                    "Each Apple ID gets its own hidden local user. Sign in once in its window — after that, no passwords and no two-factor prompts."
+                ))
+                .font(.callout)
+                .foregroundStyle(.secondary)
+                .multilineTextAlignment(.center)
+                .frame(maxWidth: 460)
+                .fixedSize(horizontal: false, vertical: true)
             }
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .padding(.vertical, 4)
+
+            HStack(spacing: 22) {
+                step(1, L10n.t("创建副号", "Create"))
+                step(2, L10n.t("登录一次 Apple ID", "Sign in once"))
+                step(3, L10n.t("随时一键直达", "One click, any time"))
+            }
+            .padding(.top, 2)
+
+            Button(L10n.t("添加副号…", "Add Account…"), action: onAdd)
+                .buttonStyle(.borderedProminent)
+                .controlSize(.large)
+                .disabled(!isReady || isBusy)
+
+            if !isReady {
+                Text(L10n.t("请先完成上方的一次性初始化", "Finish the setup above first"))
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            }
+        }
+        .padding(.vertical, 26)
+        .padding(.horizontal, 20)
+        .frame(maxWidth: .infinity)
+        .background(
+            RoundedRectangle(cornerRadius: 14, style: .continuous)
+                .strokeBorder(Color(nsColor: .separatorColor), style: StrokeStyle(lineWidth: 1, dash: [5, 4]))
+        )
+    }
+
+    private func step(_ number: Int, _ text: String) -> some View {
+        HStack(spacing: 6) {
+            Text("\(number)")
+                .font(.caption2.weight(.bold))
+                .foregroundStyle(.white)
+                .frame(width: 16, height: 16)
+                .background(Color.accentColor, in: Circle())
+            Text(text)
+                .font(.caption)
+                .foregroundStyle(.secondary)
         }
     }
 }

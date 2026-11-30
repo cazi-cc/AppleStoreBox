@@ -39,8 +39,8 @@
 ## 核心特性
 
 - **三形态全支持，在设置窗口实时切换**
-  1. **顶部菜单栏常驻**（类 CC Switch 下拉面板，一键直达「商店 / 订阅 / 释放内存」）
-  2. **独立桌面主窗口**（账号管理、实时进程/内存监控、向导式增删副号、安全防线自检）
+  1. **顶部菜单栏常驻**（类 CC Switch 原生下拉菜单：单击账号直达默认动作，按住 ⌥ 切换「商店 / 订阅」，数字键 1–9 快选，运行中副号一键释放内存）
+  2. **独立桌面主窗口**（国旗/配色区分的账号卡片、实时内存状态、选地区自动填写的添加向导、隔离环境自检）
   3. **配套命令行 CLI（`applestorebox`）**（适合终端、Raycast、Alfred 或全局快捷键触发）
 - **主账号键鼠与外观偏好全自动无感同步**
   - 每次打开副号前自动把主账号的非敏感交互偏好同步给副号，并通过 `activateSettings -u` 即时生效：
@@ -63,15 +63,15 @@
 
 ## 直接下载使用（推荐）
 
-1. 前往 [Releases 页面](https://github.com/cazi-cc/AppleStoreBox/releases) 下载最新 `AppleStoreBox-v1.0.0-macos-arm64.zip`（支持 Apple Silicon，macOS 15.0 及以上）。
+1. 前往 [Releases 页面](https://github.com/cazi-cc/AppleStoreBox/releases) 下载最新 `AppleStoreBox-v1.1.0-macos-arm64.zip`（支持 Apple Silicon，macOS 15.0 及以上）。
 2. 解压后将 `AppleStoreBox.app` 拖入 `/Applications/`。
 3. **首次打开提示**：由于开源版本暂未使用付费 Apple Developer 证书公证，从浏览器下载后 macOS Gatekeeper 可能会拦截提示“已损坏”或“无法验证开发者”。在终端运行下面一行命令解除下载隔离属性后即可正常双击打开：
    ```bash
    xattr -cr /Applications/AppleStoreBox.app
    ```
-4. 打开 **AppleStoreBox**，点击顶部横幅 **「一键初始化」**（一次管理员授权完成本机安全隔离部署，并自动安装 `applestorebox` 命令行入口）。
-5. 点击右上角 **`+`** 新增一个副号（如 `us / 美区账号`），设置该隐藏用户的本地窗口密码。
-6. 点击该副号的 **「打开 App Store」** 或 **「直达订阅管理」**：
+4. 打开 **AppleStoreBox**，点击初始化引导卡片中的 **「一键初始化」**（一次管理员授权完成本机安全隔离部署，并自动安装 `applestorebox` 命令行入口）。
+5. 点击右上角 **`+`**（或菜单栏「添加副号…」），选择地区即可自动填充名称与简称（如 🇺🇸 `美区账号` / `us`），设置该隐藏用户的本地窗口密码。
+6. 点击账号卡片上的主按钮（或双击卡片 / 在菜单栏单击账号，按住 `⌥` 可切换另一动作）：
    - 仅首次连接时，在屏幕共享框输入刚才设的本地窗口密码、勾选 **「在我的钥匙串中记住此密码」**，选择 **「以本人身份登录」**；
    - 在独立窗口的 **App Store** 中正常登录你的副号 Apple ID（**无需登录系统 iCloud**）。
 7. 用完直接关掉窗口即可。之后每次点「商店」或「订阅」，均 **0 Apple ID 密码、0 二次验证**，且键鼠手感与主桌面完全一致。
@@ -123,6 +123,7 @@ applestorebox uninstall                          # 一键彻底卸载全部系�
 
 ## 相关文档
 
+- [更新日志（`CHANGELOG.md`）](./CHANGELOG.md)
 - [系统架构与生命周期设计（`docs/ARCHITECTURE.md`）](./docs/ARCHITECTURE.md)
 - [安全模型与权限边界（`SECURITY.md`）](./SECURITY.md)
 - [参与贡献（`CONTRIBUTING.md`）](./CONTRIBUTING.md)
@@ -167,8 +168,8 @@ Traditional macOS App Store account switchers automate signing out and signing b
 ## Key Features
 
 - **Three Entry Modes (Switch Live in Settings)**:
-  1. **Menu Bar Popover** — one-click Store / Subscriptions / Release RAM
-  2. **Standalone Main Window** — account cards, live RAM stats, add/remove wizard, security health
+  1. **Menu Bar Menu** — CC Switch-style native menu: click an account for the default action, hold ⌥ for the other, press 1–9 to pick, release running sessions in one click
+  2. **Standalone Main Window** — flag- and color-coded account cards, live RAM stats, region-aware add wizard, isolation health check
   3. **Companion CLI (`applestorebox`)** — ideal for Terminal, Raycast, Alfred, or global hotkeys
 - **Automatic Silent Host HID & UI Sync**:
   - Automatically syncs strictly whitelisted non-secret UX preferences (pointer acceleration `com.apple.mouse.linear`, scroll direction `com.apple.swipescrolldirection`, scroll speed, external keyboard modifier remaps, input sources, symbolic hotkeys, language, appearance, cursor size, and Dock behavior) and activates them live via `activateSettings -u`.
@@ -185,14 +186,14 @@ Traditional macOS App Store account switchers automate signing out and signing b
 
 ## Download & Run (Recommended)
 
-1. Download the latest `AppleStoreBox-v1.0.0-macos-arm64.zip` from [Releases](https://github.com/cazi-cc/AppleStoreBox/releases) (Apple Silicon, macOS 15.0+).
+1. Download the latest `AppleStoreBox-v1.1.0-macos-arm64.zip` from [Releases](https://github.com/cazi-cc/AppleStoreBox/releases) (Apple Silicon, macOS 15.0+).
 2. Unzip and drag `AppleStoreBox.app` into `/Applications/`.
 3. **First launch note**: Because this open-source release is ad-hoc signed without a paid Apple Developer notarization certificate, clear the browser quarantine flag once before opening:
    ```bash
    xattr -cr /Applications/AppleStoreBox.app
    ```
-4. Launch **AppleStoreBox** and click **Initialize** in the top banner (one admin prompt sets up the isolated runtime, loopback-only `pf` lock, and installs the `applestorebox` CLI symlink).
-5. Click **`+`** to create a hidden sandbox account, set its local window password, open it once to tick **Remember this password in my keychain**, select **Log in as yourself**, and sign in to your Apple ID inside **App Store** (skip iCloud).
+4. Launch **AppleStoreBox** and click **Set Up Now** on the onboarding card (one admin prompt sets up the isolated runtime, loopback-only `pf` lock, and installs the `applestorebox` CLI symlink).
+5. Click **`+`** (or **Add Account…** in the menu bar), pick a region to auto-fill the name and alias, set its local window password, open it once to tick **Remember this password in my keychain**, select **Log in as yourself**, and sign in to your Apple ID inside **App Store** (skip iCloud).
 6. Close the window when finished. Future launches open straight to that account's App Store or Subscriptions with **zero Apple ID password and zero 2FA**.
 
 ---
@@ -238,6 +239,7 @@ applestorebox uninstall                          # Complete system rollback
 
 ## Documentation & License
 
+- [Changelog (`CHANGELOG.md`)](./CHANGELOG.md)
 - [Architecture & Lifecycle (`docs/ARCHITECTURE.md`)](./docs/ARCHITECTURE.md)
 - [Security Model (`SECURITY.md`)](./SECURITY.md)
 - [Contributing (`CONTRIBUTING.md`)](./CONTRIBUTING.md)

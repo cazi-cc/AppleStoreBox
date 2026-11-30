@@ -53,8 +53,8 @@ if [[ -z "$SDK_PATH" ]]; then
   fi
 fi
 
-VERSION="1.0.0"
-BUILD_NUM="1"
+VERSION="1.1.0"
+BUILD_NUM="2"
 BUNDLE_ID="dev.applestorebox.app"
 CLI_DIR="$HOME/.local/bin"
 
@@ -92,11 +92,13 @@ swiftc \
   "$PROJECT_DIR/Sources/Shared/LoopbackRelay.swift" \
   "$PROJECT_DIR/Sources/Shared/SelfLoginSheetConfirmer.swift" \
   "$PROJECT_DIR/Sources/App/AppleStoreBoxController.swift" \
-  "$PROJECT_DIR/Sources/App/AppleStoreBoxApp.swift" \
-  "$PROJECT_DIR/Sources/App/MenuBarContentView.swift" \
+  "$PROJECT_DIR/Sources/App/UIComponents.swift" \
+  "$PROJECT_DIR/Sources/App/AccountCard.swift" \
+  "$PROJECT_DIR/Sources/App/AccountSheets.swift" \
   "$PROJECT_DIR/Sources/App/MainWindowView.swift" \
-  "$PROJECT_DIR/Sources/App/SettingsView.swift" \
-  "$PROJECT_DIR/Sources/App/ProfileSheets.swift" \
+  "$PROJECT_DIR/Sources/App/SettingsWindow.swift" \
+  "$PROJECT_DIR/Sources/App/StatusMenuController.swift" \
+  "$PROJECT_DIR/Sources/App/AppleStoreBoxApp.swift" \
   -o "$MACOS_DIR/AppleStoreBox"
 
 echo "==> [3/6] Compiling applestorebox CLI & OpenDirectory password helper..."

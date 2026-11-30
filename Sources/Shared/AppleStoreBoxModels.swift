@@ -1,7 +1,7 @@
 import Foundation
 
 enum AppleStoreBoxIdentifiers {
-    static let version = "1.0.0"
+    static let version = "1.1.0"
     static let appBundleID = "dev.applestorebox.app"
     static let cliID = "dev.applestorebox.cli"
     static let pfAnchorName = "dev.applestorebox.loopback"
